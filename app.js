@@ -282,9 +282,17 @@ $('toast-undo').addEventListener('click', () => { if (undoFn) undoFn(); $('toast
 
 // ---------- sensors
 const screenAngle = () => (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-let smooth = null;
-function setHeading(h) {
-  h = (h + screenAngle() + 360) % 360;
+let smooth = null, nativeCompass = false;
+// The Android app sends readings straight from the phone's compass sensor (true north)
+window.__nativeHeading = (h, acc) => {
+  if (!nativeCompass) { nativeCompass = true; removeEventListener('deviceorientationabsolute', onAbs, true); }
+  setHeading(h, true);
+  const warn = acc <= 1 ? 'Compass needs calibrating: wave your phone in a figure of eight.' : '';
+  if ($('status').textContent !== warn) $('status').textContent = warn;
+};
+function setHeading(h, raw) {
+  if (nativeCompass && !raw) return;
+  if (!raw) h = (h + screenAngle() + 360) % 360;
   if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.25 + 360) % 360; }
   heading = smooth; hasCompass = true; turn();
 }
@@ -297,7 +305,7 @@ async function start() {
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(p => {
       me = { lat: p.coords.latitude, lng: p.coords.longitude };
-      $('status').textContent = hasCompass ? '' : 'Waiting for compass…';
+      if (!hasCompass) $('status').textContent = 'Waiting for compass…'; else if (!nativeCompass) $('status').textContent = '';
       renderList();
     }, err => { $('status').textContent = 'Location is off: ' + err.message + '. Allow location for Home Compass in your settings.'; started = false; },
     { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
