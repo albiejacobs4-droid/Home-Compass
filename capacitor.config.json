@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.albiejacobs4droid.homecompass",
+  "appName": "Home Compass",
+  "webDir": "www",
+  "backgroundColor": "#0f2a2e",
+  "android": { "backgroundColor": "#0f2a2e" }
+}

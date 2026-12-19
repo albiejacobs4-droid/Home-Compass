@@ -1,0 +1,66 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Copy web app into the Android project
+        run: |
+          npm ci
+          npm run sync
+
+      - name: Build
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          if [ -n "$SIGNING_PASSWORD" ]; then
+            ./gradlew --no-daemon bundleRelease assembleRelease
+          else
+            echo "::warning::SIGNING_PASSWORD secret is not set, so only a test APK is built."
+            ./gradlew --no-daemon assembleDebug
+          fi
+
+      - name: Collect files
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/bundle/release/*.aab out/home-compass.aab 2>/dev/null || true
+          cp android/app/build/outputs/apk/release/*.apk out/home-compass.apk 2>/dev/null \
+            || cp android/app/build/outputs/apk/debug/*.apk out/home-compass-test.apk
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: home-compass-${{ github.run_number }}
+          path: out/*
+
+      - name: Publish a download page (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" out/* \
+            --title "Home Compass 1.0.${{ github.run_number }}" \
+            --notes "home-compass.apk installs on your phone directly. home-compass.aab is the file to upload to Google Play." \
+            --latest
