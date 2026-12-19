@@ -1,0 +1,320 @@
+// Home Compass: points to your saved places.
+{
+const KEY = 'homecompass.places.v1', SEL = 'homecompass.sel.v1';
+const COLORS = ['#ff6b4a', '#ffd84a', '#6be3c9', '#9db7ff', '#f59ad6', '#c8f07a'];
+const QUICK = ['Home', 'Work', 'Family', 'Friend', 'Holiday'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+let places = [], sel = null, me = null, heading = null, hasCompass = false;
+try { places = JSON.parse(localStorage.getItem(KEY)) || []; sel = localStorage.getItem(SEL) || null; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); localStorage.setItem(SEL, sel || ''); } catch (e) {} };
+
+// ---------- maths
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function bearing(a, b) {
+  const p1 = rad(a.lat), p2 = rad(b.lat), dl = rad(b.lng - a.lng);
+  const y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+function dist(a, b) {
+  const dp = rad(b.lat - a.lat), dl = rad(b.lng - a.lng);
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dl / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+const fmtD = km => km < 1 ? Math.round(km * 1000) + ' m' : km < 100 ? km.toFixed(1) + ' km' : Math.round(km).toLocaleString() + ' km';
+const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const WORDS = { N: 'north', S: 'south', E: 'east', W: 'west' };
+const dirName = b => DIRS[Math.round(b / 22.5) % 16];
+const dirWords = b => dirName(b).split('').map(c => WORDS[c]).join('-');
+
+// ---------- reading coordinates and Google Maps links
+function parseLoc(t) {
+  t = String(t || '').trim(); let m;
+  try { t = decodeURIComponent(t); } catch (e) {}
+  const ok = (a, b) => { a = +a; b = +b; return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lng: b } : null; };
+  const N = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  if (m = t.match(new RegExp('!3d' + N + '!4d' + N))) return ok(m[1], m[2]);
+  if (m = t.match(new RegExp('[?&](?:q|query|ll|destination|center|daddr)=' + N + '\\s*,\\s*' + N))) return ok(m[1], m[2]);
+  if (m = t.match(new RegExp('@' + N + ',' + N))) return ok(m[1], m[2]);
+  if (m = t.match(new RegExp('/(?:place|search|dir)/' + N + '\\s*,\\s*\\+?' + N))) return ok(m[1], m[2]);
+  if (m = t.match(new RegExp('^' + N + '°?\\s*[, ]\\s*' + N + '°?$'))) return ok(m[1], m[2]);
+  return null;
+}
+function nameFromLink(t) {
+  const m = String(t).match(/\/place\/([^/@?]+)/);
+  if (!m) return '';
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).split(',')[0]; } catch (e) { return ''; }
+}
+const isShortLink = t => /(maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/.test(t);
+async function resolveShortLink(t) {
+  const url = t.match(/https?:\/\/\S+/)?.[0];
+  const http = window.Capacitor?.Plugins?.CapacitorHttp;
+  if (!url || !http) return null;
+  const r = await http.get({ url, headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Mobile' } });
+  const c = parseLoc(r.url || '') || parseLoc(String(r.data || '').match(/https:\/\/www\.google\.[a-z.]+\/maps\/[^"'\s\\]+/)?.[0] || '');
+  return c ? { ...c, name: nameFromLink(r.url || '') } : null;
+}
+
+// ---------- address search (Photon, OpenStreetMap data)
+function label(f) {
+  const p = f.properties || {};
+  const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+  const title = p.name || street || p.city || p.county || p.state || p.country || 'Place';
+  const rest = [p.name && street ? street : '', p.district, p.city, p.state, p.country].filter(x => x && x !== title);
+  return { title, sub: [...new Set(rest)].join(', ') };
+}
+async function search(q, near) {
+  let u = 'https://photon.komoot.io/api/?limit=6&q=' + encodeURIComponent(q);
+  const lang = (navigator.language || 'en').slice(0, 2);
+  if (['en', 'de', 'fr', 'it'].includes(lang)) u += '&lang=' + lang;
+  if (near) u += `&lat=${near.lat.toFixed(3)}&lon=${near.lng.toFixed(3)}`;
+  try {
+    const r = await fetch(u); if (!r.ok) throw 0;
+    return (await r.json()).features.map(f => ({ ...label(f), lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+  } catch (e) {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=' + encodeURIComponent(q));
+    return (await r.json()).map(f => { const parts = f.display_name.split(', '); return { title: parts[0], sub: parts.slice(1).join(', '), lat: +f.lat, lng: +f.lon }; });
+  }
+}
+async function reverse(c) {
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&limit=1`);
+    const f = (await r.json()).features[0];
+    if (f) { const l = label(f); return l.sub ? l.title + ', ' + l.sub : l.title; }
+  } catch (e) {}
+  return c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
+}
+
+// Search box with suggestions as you type
+function attachSearch(input, list, onPick) {
+  let timer = null, seq = 0, items = [];
+  const show = arr => {
+    items = arr;
+    list.innerHTML = arr.map((x, i) => `<li><button type="button" data-i="${i}"><div class="t">${esc(x.title)}</div>${x.sub ? `<div class="s">${esc(x.sub)}</div>` : ''}</button></li>`).join('');
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (!q) return show([]);
+    const c = parseLoc(q);
+    if (c) return show([{ title: nameFromLink(q) || 'Coordinates', sub: c.lat.toFixed(5) + ', ' + c.lng.toFixed(5), ...c }]);
+    if (isShortLink(q)) {
+      if (!isNative) return show([{ title: 'Short Google link', sub: 'Open it in your browser and paste the long address, or type the address instead', none: true }]);
+      const my = ++seq;
+      show([{ title: 'Reading Google Maps link…', none: true }]);
+      resolveShortLink(q).then(r => { if (my !== seq) return; show(r ? [{ title: r.name || 'Place from Google Maps', sub: r.lat.toFixed(5) + ', ' + r.lng.toFixed(5), ...r }] : [{ title: "Couldn't read that link", sub: 'Try typing the address instead', none: true }]); })
+        .catch(() => my === seq && show([{ title: "Couldn't read that link", sub: 'Check your connection', none: true }]));
+      return;
+    }
+    if (q.length < 3) return show([]);
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      try { const r = await search(q, me); if (my === seq) show(r.length ? r : [{ title: 'Nothing found', sub: 'Try adding the town or postcode', none: true }]); }
+      catch (e) { if (my === seq) show([{ title: 'Search is offline', sub: 'Check your connection', none: true }]); }
+    }, 350);
+  });
+  list.addEventListener('click', e => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    const x = items[+b.dataset.i]; if (x.none) return;
+    show([]); onPick(x);
+  });
+  return { clear: () => { input.value = ''; show([]); } };
+}
+
+// ---------- compass drawing
+function drawRose() {
+  let s = '<circle r="190" fill="#163a3f" stroke="#2c5459" stroke-width="2"/>';
+  for (let i = 0; i < 72; i++) {
+    const a = i * 5, big = a % 30 === 0;
+    s += `<line x1="0" y1="-${big ? 168 : 178}" x2="0" y2="-188" stroke="${a === 0 ? '#ff6b4a' : '#a9bdb9'}" stroke-width="${big ? 3 : 1.2}" transform="rotate(${a})"/>`;
+  }
+  const letter = (l, a, r, size, fill, w) => `<g transform="rotate(${a}) translate(0,-${r})"><text class="cl" data-a="${a}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="${w}" fill="${fill}">${l}</text></g>`;
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, a]) => s += letter(l, a, 142, l === 'N' ? 34 : 28, l === 'N' ? '#ff6b4a' : '#f2f5f3', 800));
+  [['NE', 45], ['SE', 135], ['SW', 225], ['NW', 315]].forEach(([l, a]) => s += letter(l, a, 146, 15, '#a9bdb9', 600));
+  if (me) places.forEach((p, i) => {
+    const b = bearing(me, p), c = COLORS[i % COLORS.length];
+    s += p.id === sel
+      ? `<g transform="rotate(${b})"><path d="M0,-122 L-24,-60 L-8,-66 L-8,40 L8,40 L8,-66 L24,-60 Z" fill="${c}" stroke="#0f2a2e" stroke-width="3"/></g>`
+      : `<g transform="rotate(${b}) translate(0,-112)"><circle r="9" fill="${c}" stroke="#0f2a2e" stroke-width="3"/></g>`;
+  });
+  s += '<circle r="10" fill="#f2f5f3"/>';
+  $('rose').innerHTML = s; turn();
+}
+function turn() {
+  const h = heading ?? 0;
+  $('rose').style.transform = `rotate(${-h}deg)`;
+  document.querySelectorAll('.cl').forEach(t => t.setAttribute('transform', `rotate(${h - (+t.dataset.a)})`));
+  readout();
+}
+function readout() {
+  const p = places.find(x => x.id === sel);
+  if (!me) { $('big').textContent = '–'; $('sub').textContent = places.length ? 'Tap Start compass to find you' : 'Add a place, then tap Start compass'; return; }
+  if (!p) { $('big').textContent = heading == null ? '–' : Math.round(heading) + '° ' + dirName(heading); $('sub').textContent = 'Add a place to point to it'; return; }
+  const b = bearing(me, p);
+  $('big').textContent = fmtD(dist(me, p));
+  let t = `${p.name} is ${dirWords(b)} of you (${Math.round(b)}°)`;
+  if (heading != null) {
+    const r = ((b - heading + 540) % 360) - 180;
+    t += Math.abs(r) < 8 ? '. Straight ahead.' : `. Turn ${Math.round(Math.abs(r))}° ${r > 0 ? 'right' : 'left'}.`;
+  }
+  $('sub').textContent = t;
+}
+
+// ---------- list
+function renderList() {
+  $('list').innerHTML = places.length ? places.map((p, i) => {
+    const meta = me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`);
+    return `<li class="${p.id === sel ? 'on' : ''}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
+      <button class="pick" data-pick="${p.id}" aria-label="Point to ${esc(p.name)}"><div class="pname">${esc(p.name)}</div><div class="pmeta">${meta}</div></button>
+      <button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
+  }).join('') : '<li class="empty">No places yet. Tap <b>+ Add place</b> and choose Home.</li>';
+  drawRose();
+}
+$('list').addEventListener('click', e => {
+  const pk = e.target.closest('[data-pick]'), ed = e.target.closest('[data-edit]');
+  if (pk) { sel = pk.dataset.pick; save(); renderList(); }
+  if (ed) openSheet(places.find(p => p.id === ed.dataset.edit));
+});
+
+// ---------- add / edit sheet
+let editing = null, draft = null;
+$('chips').innerHTML = QUICK.map(n => `<button type="button" class="ghost" data-n="${n}" aria-pressed="false">${n}</button>`).join('');
+const syncChips = () => $('chips').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.n === $('pname').value.trim())));
+$('chips').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; $('pname').value = b.dataset.n; syncChips(); check(); });
+$('pname').addEventListener('input', () => { syncChips(); check(); });
+const check = () => { $('savebtn').disabled = !draft; };
+function setDraft(c, addr) {
+  draft = { lat: c.lat, lng: c.lng, addr: addr || '' };
+  $('chosen').hidden = false;
+  $('chosen-txt').textContent = (addr ? addr + ' · ' : '') + c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
+  $('sheetmsg').textContent = '';
+  check();
+}
+const sheetSearch = attachSearch($('q'), $('sugg'), x => {
+  setDraft(x, x.sub ? x.title + ', ' + x.sub : x.title);
+  if (!$('pname').value.trim() && x.name) $('pname').value = x.name;
+});
+function openSheet(p) {
+  editing = p || null;
+  const usedHome = places.some(x => x.name === 'Home' && x !== p);
+  $('sheet-title').textContent = p ? 'Edit place' : 'Add a place';
+  $('pname').value = p ? p.name : (usedHome ? '' : 'Home');
+  sheetSearch.clear(); $('sheetmsg').textContent = '';
+  draft = null; $('chosen').hidden = true;
+  if (p) setDraft(p, p.addr);
+  $('delbtn').hidden = !p;
+  syncChips(); check();
+  $('sheet').hidden = false;
+  setTimeout(() => (p ? $('pname') : $('q')).focus(), 50);
+}
+const closeSheet = () => { $('sheet').hidden = true; editing = null; };
+$('addbtn').addEventListener('click', () => openSheet());
+$('sheet-close').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+$('savebtn').addEventListener('click', () => {
+  if (!draft) return;
+  const name = $('pname').value.trim() || 'Place';
+  if (editing) Object.assign(editing, { name, ...draft });
+  else { const p = { id: Date.now().toString(36), name, ...draft }; places.push(p); sel = p.id; }
+  save(); renderList(); closeSheet();
+  toast(`Saved ${name}`);
+});
+$('delbtn').addEventListener('click', () => {
+  const p = editing, i = places.indexOf(p);
+  places.splice(i, 1);
+  const wasSel = sel === p.id;
+  if (wasSel) sel = places[0]?.id || null;
+  save(); renderList(); closeSheet();
+  toast(`Deleted ${p.name}`, () => { places.splice(i, 0, p); if (wasSel) sel = p.id; save(); renderList(); });
+});
+$('usehere').addEventListener('click', () => {
+  $('sheetmsg').textContent = 'Finding you…';
+  locateOnce(c => { setDraft(c, ''); reverse(c).then(a => draft && draft.lat === c.lat && setDraft(c, a)); },
+    err => $('sheetmsg').textContent = 'Could not get your location: ' + err.message);
+});
+function locateOnce(ok, bad) {
+  if (!navigator.geolocation) return bad({ message: 'not available on this device' });
+  navigator.geolocation.getCurrentPosition(p => { me = { lat: p.coords.latitude, lng: p.coords.longitude }; ok(me); }, bad, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+}
+
+// ---------- full screen map picker
+let map = null, revTimer = null, revSeq = 0;
+function openPicker() {
+  if (!window.L) { $('sheetmsg').textContent = 'The map needs an internet connection.'; return; }
+  $('picker').hidden = false; $('toast').hidden = true;
+  const start = draft || me;
+  if (!map) {
+    map = L.map('map', { zoomControl: false, attributionControl: true }).setView(start ? [start.lat, start.lng] : [20, 10], start ? 17 : 2);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    map.on('moveend', () => {
+      clearTimeout(revTimer);
+      $('pick-addr').textContent = '…';
+      const c = map.getCenter(), my = ++revSeq;
+      revTimer = setTimeout(() => reverse({ lat: c.lat, lng: c.lng }).then(a => { if (my === revSeq) $('pick-addr').textContent = a; }), 500);
+    });
+  } else if (start) map.setView([start.lat, start.lng], 17);
+  setTimeout(() => { map.invalidateSize(); map.fire('moveend'); }, 60);
+}
+const mapSearch = attachSearch($('mq'), $('msugg'), x => { map.setView([x.lat, x.lng], 18); $('mq').blur(); });
+$('openmap').addEventListener('click', openPicker);
+$('pick-cancel').addEventListener('click', () => { $('picker').hidden = true; mapSearch.clear(); });
+$('pick-ok').addEventListener('click', () => {
+  const c = map.getCenter(), a = $('pick-addr').textContent;
+  setDraft({ lat: c.lat, lng: c.lng }, a === '…' ? '' : a);
+  $('picker').hidden = true; mapSearch.clear();
+});
+$('locate').addEventListener('click', () => locateOnce(c => map.setView([c.lat, c.lng], 18), () => {}));
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('picker').hidden) $('pick-cancel').click(); else if (!$('sheet').hidden) closeSheet();
+});
+
+// ---------- toast with undo
+let toastTimer = null, undoFn = null;
+function toast(msg, undo) {
+  $('toast-txt').textContent = msg; undoFn = undo || null;
+  $('toast-undo').hidden = !undo; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 5000);
+}
+$('toast-undo').addEventListener('click', () => { if (undoFn) undoFn(); $('toast').hidden = true; });
+
+// ---------- sensors
+const screenAngle = () => (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+let smooth = null;
+function setHeading(h) {
+  h = (h + screenAngle() + 360) % 360;
+  if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.25 + 360) % 360; }
+  heading = smooth; hasCompass = true; turn();
+}
+const onAbs = e => { if (e.alpha != null) setHeading(360 - e.alpha); };
+const onIOS = e => { if (e.webkitCompassHeading != null) setHeading(e.webkitCompassHeading); };
+let started = false;
+async function start() {
+  if (started) return; started = true;
+  $('status').textContent = 'Finding your location…';
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(p => {
+      me = { lat: p.coords.latitude, lng: p.coords.longitude };
+      $('status').textContent = hasCompass ? '' : 'Waiting for compass…';
+      renderList();
+    }, err => { $('status').textContent = 'Location is off: ' + err.message + '. Allow location for Home Compass in your settings.'; started = false; },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  } else $('status').textContent = 'This device has no location support.';
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if (await DeviceOrientationEvent.requestPermission() === 'granted') addEventListener('deviceorientation', onIOS, true);
+    } else if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', onAbs, true);
+    else addEventListener('deviceorientation', e => { if (e.absolute) onAbs(e); }, true);
+  } catch (e) {}
+  setTimeout(() => { if (!hasCompass && me) $('status').textContent = 'No compass found on this device, so north is shown at the top.'; }, 4000);
+  $('go').hidden = true;
+}
+$('go').addEventListener('click', start);
+// In the installed app, start straight away
+if (isNative) start();
+
+if (!isNative && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+renderList();
+}
