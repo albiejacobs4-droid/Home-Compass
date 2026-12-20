@@ -39,6 +39,18 @@
     <ul class="places" id="list"></ul>
   </section>
 
+  <section id="adfree" class="adcard" hidden>
+    <div>
+      <h2>Remove ads</h2>
+      <p class="mute" id="adfree-txt">Pay once and the ads are gone for good.</p>
+    </div>
+    <div class="row">
+      <button id="buy">Remove ads</button>
+      <button class="ghost" id="restore">Restore purchase</button>
+      <button class="ghost" id="privacy-choices" hidden>Privacy choices</button>
+    </div>
+  </section>
+
   <details>
     <summary>Getting your Home from Google Maps</summary>
     <p>Google doesn't let other apps read your saved Home, so add it once:</p>
@@ -120,5 +132,7 @@
 
 <script src="vendor/leaflet.js"></script>
 <script src="app.js"></script>
+<script src="ads.js"></script>
+<script src="store.js"></script>
 </body>
 </html>

@@ -7,8 +7,10 @@
     "sync": "npm run build && npx cap sync android"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
     "@capacitor/android": "8.7.1",
-    "@capacitor/core": "8.7.1"
+    "@capacitor/core": "8.7.1",
+    "@capgo/native-purchases": "^8.11.2"
   },
   "devDependencies": {
     "@capacitor/cli": "8.7.1"

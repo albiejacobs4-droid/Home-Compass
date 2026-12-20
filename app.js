@@ -50,7 +50,7 @@ function nameFromLink(t) {
 const isShortLink = t => /(maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/.test(t);
 async function resolveShortLink(t) {
   const url = t.match(/https?:\/\/\S+/)?.[0];
-  const http = window.Capacitor?.Plugins?.CapacitorHttp;
+  const http = window.Capacitor?.Plugins?.CapacitorHttp || window.Capacitor?.registerPlugin?.('CapacitorHttp');
   if (!url || !http) return null;
   const r = await http.get({ url, headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Mobile' } });
   const c = parseLoc(r.url || '') || parseLoc(String(r.data || '').match(/https:\/\/www\.google\.[a-z.]+\/maps\/[^"'\s\\]+/)?.[0] || '');

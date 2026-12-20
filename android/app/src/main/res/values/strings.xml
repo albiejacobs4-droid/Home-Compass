@@ -4,4 +4,6 @@
     <string name="title_activity_main">Home Compass</string>
     <string name="package_name">io.github.albiejacobs4droid.homecompass</string>
     <string name="custom_url_scheme">io.github.albiejacobs4droid.homecompass</string>
+    <!-- Google's test AdMob app ID. Replace with your own AdMob app ID (it contains a ~). -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
 </resources>
