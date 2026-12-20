@@ -1,9 +1,11 @@
 // Ads (AdMob banner) and the one-off "Remove ads" purchase. Only runs in the Android app.
-// To go live, replace the test IDs below with your own from AdMob, and set testing to false.
+// Test builds always show Google's test ads (tapping your own real ads can get an AdMob account banned).
+// The signed Play Store build is marked as release by scripts/build-www.js and shows real ads.
+window.HC_RELEASE = false; // set to true automatically for Play Store builds
 window.HC_ADS_CONFIG = {
-  bannerId: 'ca-app-pub-3940256099942544/9214589741', // Google's test banner. Replace with your banner ad unit ID.
-  testing: true,
-  product: 'remove_ads' // the in-app product ID you create in Play Console
+  bannerId: window.HC_RELEASE ? 'ca-app-pub-3857491012429636/6388462602' : 'ca-app-pub-3940256099942544/9214589741',
+  testing: !window.HC_RELEASE,
+  product: 'remove_ads' // the in-app product ID created in Play Console
 };
 
 window.HomeCompassAds = (() => {

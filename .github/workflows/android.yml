@@ -30,6 +30,7 @@ jobs:
       - name: Copy web app into the Android project
         run: |
           npm ci
+          if [ -n "$SIGNING_PASSWORD" ]; then export RELEASE=1; fi
           npm run sync
 
       - name: Build
