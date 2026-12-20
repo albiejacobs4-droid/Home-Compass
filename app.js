@@ -134,21 +134,21 @@ function attachSearch(input, list, onPick) {
 
 // ---------- compass drawing
 function drawRose() {
-  let s = '<circle r="190" fill="#163a3f" stroke="#2c5459" stroke-width="2"/>';
+  let s = '<circle r="190" style="fill:var(--card);stroke:var(--line)" stroke-width="2"/>';
   for (let i = 0; i < 72; i++) {
     const a = i * 5, big = a % 30 === 0;
-    s += `<line x1="0" y1="-${big ? 168 : 178}" x2="0" y2="-188" stroke="${a === 0 ? '#ff6b4a' : '#a9bdb9'}" stroke-width="${big ? 3 : 1.2}" transform="rotate(${a})"/>`;
+    s += `<line x1="0" y1="-${big ? 168 : 178}" x2="0" y2="-188" style="stroke:var(${a === 0 ? '--accent' : '--mute'})" stroke-width="${big ? 3 : 1.2}" transform="rotate(${a})"/>`;
   }
-  const letter = (l, a, r, size, fill, w) => `<g transform="rotate(${a}) translate(0,-${r})"><text class="cl" data-a="${a}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="${w}" fill="${fill}">${l}</text></g>`;
-  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, a]) => s += letter(l, a, 142, l === 'N' ? 34 : 28, l === 'N' ? '#ff6b4a' : '#f2f5f3', 800));
-  [['NE', 45], ['SE', 135], ['SW', 225], ['NW', 315]].forEach(([l, a]) => s += letter(l, a, 146, 15, '#a9bdb9', 600));
+  const letter = (l, a, r, size, fill, w) => `<g transform="rotate(${a}) translate(0,-${r})"><text class="cl" data-a="${a}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="${w}" style="fill:${fill}">${l}</text></g>`;
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, a]) => s += letter(l, a, 142, l === 'N' ? 34 : 28, l === 'N' ? 'var(--accent)' : 'var(--ink)', 800));
+  [['NE', 45], ['SE', 135], ['SW', 225], ['NW', 315]].forEach(([l, a]) => s += letter(l, a, 146, 15, 'var(--mute)', 600));
   if (me) [...places, ...(temp ? [temp] : [])].forEach((p, i) => {
-    const b = bearing(me, p), c = p === temp ? '#ffffff' : COLORS[i % COLORS.length];
+    const b = bearing(me, p), c = p === temp ? 'var(--ink)' : COLORS[i % COLORS.length];
     s += p.id === sel
-      ? `<g transform="rotate(${b})"><path d="M0,-122 L-24,-60 L-8,-66 L-8,40 L8,40 L8,-66 L24,-60 Z" fill="${c}" stroke="#0f2a2e" stroke-width="3"/></g>`
-      : `<g transform="rotate(${b}) translate(0,-112)"><circle r="9" fill="${c}" stroke="#0f2a2e" stroke-width="3"/></g>`;
+      ? `<g transform="rotate(${b})"><path d="M0,-122 L-24,-60 L-8,-66 L-8,40 L8,40 L8,-66 L24,-60 Z" style="fill:${c};stroke:var(--bg)" stroke-width="3"/></g>`
+      : `<g transform="rotate(${b}) translate(0,-112)"><circle r="9" style="fill:${c};stroke:var(--bg)" stroke-width="3"/></g>`;
   });
-  s += '<circle r="10" fill="#f2f5f3"/>';
+  s += '<circle r="10" style="fill:var(--ink)"/>';
   $('rose').innerHTML = s; turn();
 }
 function turn() {
@@ -190,7 +190,7 @@ $('list').addEventListener('click', e => {
   if (pk) { sel = pk.dataset.pick; save(); renderList(); }
   if (ed) openSheet(places.find(p => p.id === ed.dataset.edit));
   if (e.target.closest('[data-cleartemp]')) { temp = null; if (sel === 'temp') sel = places[0]?.id || null; save(); renderList(); }
-  if (e.target.closest('[data-savetemp]')) openSheet(null, temp);
+  if (e.target.closest('[data-savetemp]') && HC.canAddPlace()) openSheet(null, temp);
 });
 
 // ---------- quick search
@@ -239,7 +239,7 @@ function openSheet(p, from) {
   setTimeout(() => (p ? $('pname') : $('q')).focus(), 50);
 }
 const closeSheet = () => { $('sheet').hidden = true; editing = null; };
-$('addbtn').addEventListener('click', () => openSheet());
+$('addbtn').addEventListener('click', () => { if (HC.canAddPlace()) openSheet(); });
 $('sheet-close').addEventListener('click', closeSheet);
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
 $('savebtn').addEventListener('click', () => {
@@ -345,7 +345,7 @@ $('u-imperial').addEventListener('click', () => setUnits('imperial'));
 
 // ---------- sensors
 const screenAngle = () => (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-let smooth = null, nativeCompass = false;
+let smooth = null, nativeCompass = false, useGps = false, gpsActive = false;
 // The Android app sends readings straight from the phone's compass sensor (true north)
 window.__nativeHeading = (h, acc) => {
   if (!nativeCompass) { nativeCompass = true; removeEventListener('deviceorientationabsolute', onAbs, true); }
@@ -353,7 +353,8 @@ window.__nativeHeading = (h, acc) => {
   const warn = acc <= 1 ? 'Compass needs calibrating: wave your phone in a figure of eight.' : '';
   if ($('status').textContent !== warn) $('status').textContent = warn;
 };
-function setHeading(h, raw) {
+function setHeading(h, raw, src) {
+  if (gpsActive && src !== 'gps') return;
   if (nativeCompass && !raw) return;
   if (!raw) h = (h + screenAngle() + 360) % 360;
   if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.25 + 360) % 360; }
@@ -369,6 +370,10 @@ async function start() {
     navigator.geolocation.watchPosition(p => {
       me = { lat: p.coords.latitude, lng: p.coords.longitude };
       updateSpeed(p);
+      // In driving mode, follow the GPS direction of travel once moving (car compasses are unreliable)
+      const gh = p.coords.heading;
+      gpsActive = useGps && speedMs != null && speedMs > 2.8 && gh != null && !isNaN(gh);
+      if (gpsActive) { smooth = null; setHeading(gh, true, 'gps'); }
       if (!hasCompass) $('status').textContent = 'Waiting for compass…'; else if (!nativeCompass) $('status').textContent = '';
       renderList();
     }, err => { $('status').textContent = 'Location is off: ' + err.message + '. Allow location for Home Compass in your settings.'; started = false; },
@@ -388,5 +393,21 @@ $('go').addEventListener('click', start);
 if (isNative) start();
 
 if (!isNative && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Shared with pro.js
+window.HC = {
+  get me() { return me; },
+  get speed() { return speedMs != null && Date.now() - speedAt < 15000 ? speedMs : (me ? 0 : null); },
+  get units() { return units; },
+  get heading() { return heading; },
+  get gpsActive() { return gpsActive; },
+  get placeCount() { return places.length; },
+  target: () => sel === 'temp' ? temp : places.find(x => x.id === sel),
+  setUseGps: v => { useGps = v; if (!v) gpsActive = false; },
+  start: () => start(),
+  canAddPlace: () => true, // replaced by pro.js
+  fmtD, bearing, dist, dirName, onTick: []
+};
+const _turn = turn;
+turn = function () { _turn(); HC.onTick.forEach(f => f()); };
 setUnits(units);
 }

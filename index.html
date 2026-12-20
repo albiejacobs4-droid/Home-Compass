@@ -18,6 +18,7 @@
     <h1>Home Compass</h1>
     <div class="hbtns">
       <button class="ghost icon" id="qsbtn" aria-label="Quick search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+      <button class="ghost icon" id="setbtn" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
       <button id="go">Start compass</button>
     </div>
   </header>
@@ -34,6 +35,7 @@
   </div>
   <div class="speedrow">
     <div class="speed" aria-live="off"><span id="spd">–</span> <span id="spdu">km/h</span><div class="mute">Speed</div></div>
+    <button class="ghost small" id="drivebtn">Drive mode</button>
     <div class="units" role="group" aria-label="Units">
       <button type="button" id="u-metric" aria-pressed="true">km</button>
       <button type="button" id="u-imperial" aria-pressed="false">miles</button>
@@ -46,15 +48,19 @@
     <ul class="places" id="list"></ul>
   </section>
 
-  <section id="adfree" class="adcard" hidden>
-    <div>
-      <h2>Remove ads</h2>
-      <p class="mute" id="adfree-txt">Pay once and the ads are gone for good.</p>
-    </div>
+  <section id="procard" class="adcard" hidden>
+    <h2 id="pro-title">Home Compass Pro</h2>
+    <ul class="perks">
+      <li>No ads</li>
+      <li>Unlimited places (free keeps 3)</li>
+      <li>Driving mode: big speed, screen stays on, arrow follows the road</li>
+      <li>Speed alert that beeps above your limit</li>
+      <li>Light and night themes</li>
+    </ul>
+    <p class="mute" id="pro-txt">One payment, yours for good.</p>
     <div class="row">
-      <button id="buy">Remove ads</button>
+      <button id="buy">Get Pro</button>
       <button class="ghost" id="restore">Restore purchase</button>
-      <button class="ghost" id="privacy-choices" hidden>Privacy choices</button>
     </div>
   </section>
 
@@ -112,6 +118,59 @@
   </div>
 </div>
 
+<!-- Settings -->
+<div id="settings" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="set-title">
+    <div class="head"><h2 id="set-title">Settings</h2><button class="ghost small" id="set-close">Close</button></div>
+    <label class="lbl">Theme <span class="tag" data-pro>Pro</span></label>
+    <div class="chips" id="themes">
+      <button type="button" class="ghost" data-theme-pick="dark" aria-pressed="true">Dark</button>
+      <button type="button" class="ghost" data-theme-pick="light" aria-pressed="false">Light</button>
+      <button type="button" class="ghost" data-theme-pick="night" aria-pressed="false">Night red</button>
+    </div>
+    <label class="lbl" for="alert-on">Speed alert <span class="tag" data-pro>Pro</span></label>
+    <div class="row" style="margin-top:0;align-items:center">
+      <label class="switch"><input type="checkbox" id="alert-on"> Beep above</label>
+      <input id="alert-limit" type="number" inputmode="numeric" min="5" max="300" step="5" value="120" style="width:100px">
+      <span id="alert-unit" class="mute">km/h</span>
+    </div>
+    <label class="lbl">Driving mode <span class="tag" data-pro>Pro</span></label>
+    <button class="ghost" id="drivebtn2">Open driving mode</button>
+    <div id="privacy-row" hidden>
+      <label class="lbl">Ads</label>
+      <button class="ghost" id="privacy-choices">Privacy choices</button>
+    </div>
+    <div id="testpro-row" hidden>
+      <label class="lbl">Test build only</label>
+      <label class="switch"><input type="checkbox" id="testpro"> Pretend I bought Pro</label>
+    </div>
+    <p class="mute" id="set-msg"></p>
+  </div>
+</div>
+
+<!-- Pro upsell -->
+<div id="upsell" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="up-title">
+    <div class="head"><h2 id="up-title">That's a Pro feature</h2><button class="ghost small" id="up-close">Close</button></div>
+    <p id="up-why"></p>
+    <ul class="perks">
+      <li>No ads</li><li>Unlimited places</li><li>Driving mode</li><li>Speed alert</li><li>Light and night themes</li>
+    </ul>
+    <div class="row end"><button id="up-buy">Get Pro</button></div>
+  </div>
+</div>
+
+<!-- Driving mode -->
+<div id="drive" class="drive" hidden>
+  <div class="drive-top"><span id="d-src" class="mute"></span><button class="ghost small" id="d-exit">Exit</button></div>
+  <div class="d-speed"><span id="d-spd">0</span><span id="d-unit">km/h</span></div>
+  <div class="d-alert" id="d-alert" hidden>Slow down</div>
+  <div class="d-target">
+    <svg viewBox="-60 -60 120 120" width="120" height="120" aria-hidden="true"><circle r="56" style="fill:var(--card);stroke:var(--line)" stroke-width="2"/><g id="d-arrow"><path d="M0,-46 L-18,10 L0,0 L18,10 Z" style="fill:var(--accent)"/></g></svg>
+    <div><div id="d-dist" class="d-dist">–</div><div id="d-name" class="mute"></div></div>
+  </div>
+</div>
+
 <!-- Full screen map picker -->
 <div id="picker" class="picker" hidden>
   <div id="map"></div>
@@ -140,6 +199,6 @@
 <script src="vendor/leaflet.js"></script>
 <script src="app.js"></script>
 <script src="ads.js"></script>
-<script src="store.js"></script>
+<script src="pro.js"></script>
 </body>
 </html>

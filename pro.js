@@ -1,0 +1,170 @@
+// Home Compass Pro: purchase card, place limit, driving mode, speed alert, themes and settings.
+{
+const A = window.HomeCompassAds, HC = window.HC, $ = id => document.getElementById(id);
+const FREE_PLACES = 3;
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem('homecompass.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem('homecompass.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const testBuild = !window.HC_RELEASE;
+const isPro = () => A.adFree || (testBuild && store.get('testpro', false));
+
+// ---------- upsell
+function upsell(why) {
+  $('up-why').textContent = why;
+  $('settings').hidden = true;
+  $('upsell').hidden = false;
+}
+$('up-close').addEventListener('click', () => $('upsell').hidden = true);
+$('upsell').addEventListener('click', e => { if (e.target === $('upsell')) $('upsell').hidden = true; });
+$('up-buy').addEventListener('click', () => { $('upsell').hidden = true; buy(); });
+
+HC.canAddPlace = () => {
+  if (isPro() || HC.placeCount < FREE_PLACES) return true;
+  upsell(`The free version keeps up to ${FREE_PLACES} places. Pro lets you save as many as you like.`);
+  return false;
+};
+
+// ---------- purchase card
+const txt = $('pro-txt');
+async function buy() {
+  if (!A.native) { upsell('Pro is available in the Android app from Google Play.'); return; }
+  $('buy').disabled = true; txt.textContent = 'Opening Google Play…';
+  try {
+    const r = await A.buy();
+    txt.textContent = r === 'pending' ? 'Payment is pending. Pro switches on once Google Play confirms it.' : 'Thank you! Pro is switched on.';
+  } catch (e) {
+    txt.textContent = /cancel/i.test(e.message || '') ? 'Purchase cancelled.' : 'The purchase did not go through: ' + (e.message || 'try again later') + '.';
+  }
+  $('buy').disabled = false; refresh();
+}
+$('buy').addEventListener('click', buy);
+$('restore').addEventListener('click', async () => {
+  txt.textContent = 'Checking with Google Play…';
+  txt.textContent = await A.restore() ? 'Restored. Pro is switched on.' : 'No purchase found on this Google account.';
+  refresh();
+});
+A.price().then(p => { if (p) { $('buy').textContent = 'Get Pro · ' + p; $('up-buy').textContent = 'Get Pro · ' + p; } });
+
+// ---------- themes
+function applyTheme(t) {
+  if (!isPro()) t = 'dark';
+  if (t === 'dark') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#ffffff' : t === 'night' ? '#000000' : '#0f2a2e';
+  document.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === t)));
+}
+$('themes').addEventListener('click', e => {
+  const b = e.target.closest('[data-theme-pick]'); if (!b) return;
+  if (b.dataset.themePick !== 'dark' && !isPro()) return upsell('Light and night red themes come with Pro.');
+  store.set('theme', b.dataset.themePick); applyTheme(b.dataset.themePick);
+});
+
+// ---------- speed alert
+let audio = null, over = false, lastBeep = 0;
+const toUnit = ms => ms * (HC.units === 'imperial' ? 2.236936 : 3.6);
+function beep() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    [0, 0.25].forEach(t0 => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 1320; o.connect(g); g.connect(audio.destination);
+      const t = audio.currentTime + t0;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.start(t); o.stop(t + 0.2);
+    });
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+function alertSettings() {
+  $('alert-on').checked = store.get('alert', false) && isPro();
+  $('alert-limit').value = store.get('alertLimit', 120);
+  $('alert-unit').textContent = HC.units === 'imperial' ? 'mph' : 'km/h';
+}
+$('alert-on').addEventListener('change', e => {
+  if (e.target.checked && !isPro()) { e.target.checked = false; return upsell('Speed alerts come with Pro.'); }
+  store.set('alert', e.target.checked);
+  if (e.target.checked) beep(); // also unlocks sound on Android
+});
+$('alert-limit').addEventListener('change', e => {
+  const v = Math.max(5, Math.min(300, Math.round(+e.target.value || 120)));
+  e.target.value = v; store.set('alertLimit', v);
+});
+function checkAlert() {
+  const on = isPro() && store.get('alert', false), v = HC.speed;
+  const limit = store.get('alertLimit', 120);
+  const now = v != null && toUnit(v) > limit;
+  if (!on || v == null) over = false;
+  else if (now) { if (!over || Date.now() - lastBeep > 8000) { beep(); lastBeep = Date.now(); } over = true; }
+  else if (toUnit(v) < limit - 3) over = false;
+  $('drive').classList.toggle('over', over);
+  $('d-alert').hidden = !over;
+}
+setInterval(checkAlert, 1000);
+
+// ---------- driving mode
+let wake = null;
+const KeepAwake = A.native && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('KeepAwake') : null;
+async function stayAwake(on) {
+  try {
+    if (KeepAwake) { on ? await KeepAwake.keepAwake() : await KeepAwake.allowSleep(); return; }
+    if (on && navigator.wakeLock) wake = await navigator.wakeLock.request('screen');
+    else if (wake) { await wake.release(); wake = null; }
+  } catch (e) {}
+}
+function openDrive() {
+  if (!isPro()) return upsell('Driving mode comes with Pro: a big speed display, the screen stays on, and the arrow follows the road.');
+  $('settings').hidden = true;
+  $('drive').hidden = false;
+  HC.start(); HC.setUseGps(true); stayAwake(true); drawDrive();
+}
+function closeDrive() { $('drive').hidden = true; HC.setUseGps(false); stayAwake(false); }
+$('drivebtn').addEventListener('click', openDrive);
+$('drivebtn2').addEventListener('click', openDrive);
+$('d-exit').addEventListener('click', closeDrive);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('drive').hidden) stayAwake(true); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('drive').hidden) closeDrive(); });
+function drawDrive() {
+  if ($('drive').hidden) return;
+  const v = HC.speed, imp = HC.units === 'imperial';
+  $('d-spd').textContent = v == null ? '–' : Math.round(toUnit(v) < 1 ? 0 : toUnit(v));
+  $('d-unit').textContent = imp ? 'mph' : 'km/h';
+  $('d-src').textContent = HC.gpsActive ? 'Direction from GPS' : 'Direction from compass';
+  const t = HC.target(), me = HC.me;
+  if (t && me) {
+    const b = HC.bearing(me, t);
+    $('d-arrow').style.transform = `rotate(${b - (HC.heading ?? 0)}deg)`;
+    $('d-dist').textContent = HC.fmtD(HC.dist(me, t));
+    $('d-name').textContent = `${t.name} · ${HC.dirName(b)}`;
+  } else { $('d-dist').textContent = '–'; $('d-name').textContent = 'Pick a place to see its direction'; }
+}
+HC.onTick.push(drawDrive);
+setInterval(drawDrive, 1000);
+
+// ---------- settings sheet
+$('setbtn').addEventListener('click', () => { alertSettings(); refresh(); $('settings').hidden = false; });
+$('set-close').addEventListener('click', () => $('settings').hidden = true);
+$('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').hidden = true; });
+$('privacy-choices').addEventListener('click', () => A.privacyOptions());
+$('testpro').addEventListener('change', e => { store.set('testpro', e.target.checked); refresh(); });
+
+// Hide the banner while any overlay is open, so it never covers buttons
+const overlays = ['sheet', 'picker', 'qs', 'settings', 'upsell', 'drive'].map($);
+new MutationObserver(() => A.cover(overlays.some(o => !o.hidden))).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
+function refresh() {
+  const pro = isPro();
+  $('procard').hidden = pro && !A.adFree;
+  if (A.adFree) {
+    $('pro-title').textContent = 'You have Pro'; txt.textContent = 'Thanks for your support!';
+    $('procard').querySelector('.perks').hidden = true; $('buy').hidden = true; $('restore').hidden = true;
+  }
+  document.querySelectorAll('[data-pro]').forEach(t => t.hidden = pro);
+  $('privacy-row').hidden = !A.privacyNeeded;
+  $('testpro-row').hidden = !testBuild;
+  $('testpro').checked = store.get('testpro', false);
+  applyTheme(store.get('theme', 'dark'));
+}
+refresh();
+A.start(refresh);
+}
