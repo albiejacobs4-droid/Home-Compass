@@ -23,7 +23,16 @@ function dist(a, b) {
   const h = Math.sin(dp / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dl / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
-const fmtD = km => km < 1 ? Math.round(km * 1000) + ' m' : km < 100 ? km.toFixed(1) + ' km' : Math.round(km).toLocaleString() + ' km';
+const UKEY = 'homecompass.units.v1';
+let units = 'metric';
+try { units = localStorage.getItem(UKEY) || (/^en-(US|LR)|^my/i.test(navigator.language || '') ? 'imperial' : 'metric'); } catch (e) {}
+const fmtD = km => {
+  if (units === 'imperial') {
+    const mi = km / 1.609344;
+    return mi < 0.1 ? Math.round(mi * 5280) + ' ft' : mi < 100 ? mi.toFixed(1) + ' mi' : Math.round(mi).toLocaleString() + ' mi';
+  }
+  return km < 1 ? Math.round(km * 1000) + ' m' : km < 100 ? km.toFixed(1) + ' km' : Math.round(km).toLocaleString() + ' km';
+};
 const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const WORDS = { N: 'north', S: 'south', E: 'east', W: 'west' };
 const dirName = b => DIRS[Math.round(b / 22.5) % 16];
@@ -164,6 +173,7 @@ function readout() {
 
 // ---------- list
 function renderList() {
+  if (!sel || (sel !== 'temp' && !places.some(x => x.id === sel))) sel = places[0]?.id || (temp ? 'temp' : null);
   const tmp = temp ? `<li class="temp ${sel === 'temp' ? 'on' : ''}"><span class="dot" style="background:#fff"></span>
       <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}</div></button>
       <div class="hbtns"><button class="small" data-savetemp>Save</button><button class="ghost small" data-cleartemp aria-label="Remove search result">✕</button></div></li>` : '';
@@ -299,6 +309,40 @@ function toast(msg, undo) {
 }
 $('toast-undo').addEventListener('click', () => { if (undoFn) undoFn(); $('toast').hidden = true; });
 
+// ---------- speed
+let lastFix = null, speedMs = null, speedAt = 0;
+function updateSpeed(p) {
+  const t = p.timestamp || Date.now(), c = p.coords;
+  let v = c.speed;
+  // Some phones don't report speed: work it out from the last two positions
+  if ((v == null || isNaN(v)) && lastFix && t - lastFix.t >= 1000) {
+    const d = dist(lastFix, { lat: c.latitude, lng: c.longitude }) * 1000;
+    v = d > (c.accuracy || 0) / 2 ? d / ((t - lastFix.t) / 1000) : 0;
+  }
+  lastFix = { lat: c.latitude, lng: c.longitude, t };
+  if (v == null || isNaN(v)) return;
+  speedMs = speedMs == null ? v : speedMs * 0.4 + v * 0.6;
+  speedAt = Date.now();
+  showSpeed();
+}
+function showSpeed() {
+  const imp = units === 'imperial';
+  $('spdu').textContent = imp ? 'mph' : 'km/h';
+  if (speedMs == null || Date.now() - speedAt > 15000) { $('spd').textContent = me ? '0' : '–'; return; }
+  const v = speedMs * (imp ? 2.236936 : 3.6);
+  $('spd').textContent = v < 1 ? '0' : Math.round(v);
+}
+setInterval(showSpeed, 5000); // drop to 0 if updates stop while standing still
+function setUnits(u) {
+  units = u;
+  try { localStorage.setItem(UKEY, u); } catch (e) {}
+  $('u-metric').setAttribute('aria-pressed', String(u === 'metric'));
+  $('u-imperial').setAttribute('aria-pressed', String(u === 'imperial'));
+  showSpeed(); renderList();
+}
+$('u-metric').addEventListener('click', () => setUnits('metric'));
+$('u-imperial').addEventListener('click', () => setUnits('imperial'));
+
 // ---------- sensors
 const screenAngle = () => (screen.orientation && screen.orientation.angle) || window.orientation || 0;
 let smooth = null, nativeCompass = false;
@@ -324,10 +368,11 @@ async function start() {
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(p => {
       me = { lat: p.coords.latitude, lng: p.coords.longitude };
+      updateSpeed(p);
       if (!hasCompass) $('status').textContent = 'Waiting for compass…'; else if (!nativeCompass) $('status').textContent = '';
       renderList();
     }, err => { $('status').textContent = 'Location is off: ' + err.message + '. Allow location for Home Compass in your settings.'; started = false; },
-    { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
   } else $('status').textContent = 'This device has no location support.';
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -343,5 +388,5 @@ $('go').addEventListener('click', start);
 if (isNative) start();
 
 if (!isNative && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-renderList();
+setUnits(units);
 }
