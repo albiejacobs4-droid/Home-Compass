@@ -346,18 +346,33 @@ $('u-imperial').addEventListener('click', () => setUnits('imperial'));
 // ---------- sensors
 const screenAngle = () => (screen.orientation && screen.orientation.angle) || window.orientation || 0;
 let smooth = null, nativeCompass = false, useGps = false, gpsActive = false;
+// Direction of travel from GPS: the phone's own reading if it gives one, otherwise from the last positions
+let anchor = null, course = null, courseAt = 0;
+function updateCourse(p) {
+  const c = p.coords, pt = { lat: c.latitude, lng: c.longitude };
+  if (c.heading != null && !isNaN(c.heading) && c.speed > 2) { course = c.heading; courseAt = Date.now(); anchor = pt; return; }
+  if (!anchor) { anchor = pt; return; }
+  const d = dist(anchor, pt) * 1000;
+  if (d >= Math.max(12, (c.accuracy || 10) * 1.5)) { course = bearing(anchor, pt); courseAt = Date.now(); anchor = pt; }
+  else if (d > 200) anchor = pt;
+}
+function showSource() {
+  if (gpsActive) $('status').textContent = 'Moving: direction from GPS. Keep the top of the phone facing the way you drive.';
+  else if ($('status').textContent.startsWith('Moving:')) $('status').textContent = '';
+}
 // The Android app sends readings straight from the phone's compass sensor (true north)
 window.__nativeHeading = (h, acc) => {
   if (!nativeCompass) { nativeCompass = true; removeEventListener('deviceorientationabsolute', onAbs, true); }
   setHeading(h, true);
   const warn = acc <= 1 ? 'Compass needs calibrating: wave your phone in a figure of eight.' : '';
-  if ($('status').textContent !== warn) $('status').textContent = warn;
+  if (!gpsActive && $('status').textContent !== warn) $('status').textContent = warn;
 };
 function setHeading(h, raw, src) {
   if (gpsActive && src !== 'gps') return;
   if (nativeCompass && !raw) return;
   if (!raw) h = (h + screenAngle() + 360) % 360;
-  if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.25 + 360) % 360; }
+  const k = src === 'gps' ? 0.7 : 0.25; // GPS updates once a second, so follow it more quickly
+  if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * k + 360) % 360; }
   heading = smooth; hasCompass = true; turn();
 }
 const onAbs = e => { if (e.alpha != null) setHeading(360 - e.alpha); };
@@ -370,13 +385,20 @@ async function start() {
     navigator.geolocation.watchPosition(p => {
       me = { lat: p.coords.latitude, lng: p.coords.longitude };
       updateSpeed(p);
-      // In driving mode, follow the GPS direction of travel once moving (car compasses are unreliable)
-      const gh = p.coords.heading;
-      gpsActive = useGps && speedMs != null && speedMs > 2.8 && gh != null && !isNaN(gh);
-      if (gpsActive) { smooth = null; setHeading(gh, true, 'gps'); }
-      if (!hasCompass) $('status').textContent = 'Waiting for compass…'; else if (!nativeCompass) $('status').textContent = '';
+      // While moving, follow the GPS direction of travel: inside a car the phone's compass is thrown off by metal and electronics
+      updateCourse(p);
+      const fast = useGps ? 2.8 : 4.2, slow = useGps ? 1.9 : 2.5; // 10/15 km/h on, 7/9 km/h off
+      const fresh = course != null && Date.now() - courseAt < 8000;
+      const was = gpsActive;
+      gpsActive = fresh && speedMs != null && (was ? speedMs > slow : speedMs > fast);
+      if (gpsActive) setHeading(course, true, 'gps');
+      if (gpsActive !== was) { if (!gpsActive) smooth = null; showSource(); }
+      if (!hasCompass) $('status').textContent = 'Waiting for compass…'; else if (!nativeCompass && !gpsActive) $('status').textContent = '';
       renderList();
-    }, err => { $('status').textContent = 'Location is off: ' + err.message + '. Allow location for Home Compass in your settings.'; started = false; },
+    }, err => {
+      if (err.code !== 1) { if (!me) $('status').textContent = 'Looking for a GPS signal…'; return; } // weak signal: keep trying
+      $('status').textContent = 'Location is off. Allow location for Home Compass in your phone settings.'; started = false;
+    },
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
   } else $('status').textContent = 'This device has no location support.';
   try {
@@ -402,7 +424,7 @@ window.HC = {
   get gpsActive() { return gpsActive; },
   get placeCount() { return places.length; },
   target: () => sel === 'temp' ? temp : places.find(x => x.id === sel),
-  setUseGps: v => { useGps = v; if (!v) gpsActive = false; },
+  setUseGps: v => { useGps = v; },
   start: () => start(),
   canAddPlace: () => true, // replaced by pro.js
   fmtD, bearing, dist, dirName, onTick: []
