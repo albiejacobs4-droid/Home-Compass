@@ -41,15 +41,17 @@ jobs:
             ./gradlew --no-daemon bundleRelease assembleRelease
           else
             echo "::warning::SIGNING_PASSWORD secret is not set, so only a test APK is built."
-            ./gradlew --no-daemon assembleDebug
           fi
+          # Test APK with Google's test ads, safe to install on your own phone
+          (cd .. && RELEASE=0 npm run sync)
+          ./gradlew --no-daemon assembleDebug
 
       - name: Collect files
         run: |
           mkdir -p out
           cp android/app/build/outputs/bundle/release/*.aab out/home-compass.aab 2>/dev/null || true
-          cp android/app/build/outputs/apk/release/*.apk out/home-compass.apk 2>/dev/null \
-            || cp android/app/build/outputs/apk/debug/*.apk out/home-compass-test.apk
+          cp android/app/build/outputs/apk/release/*.apk out/home-compass-play.apk 2>/dev/null || true
+          cp android/app/build/outputs/apk/debug/*.apk out/home-compass-test.apk
           ls -l out
 
       - uses: actions/upload-artifact@v4
@@ -63,5 +65,5 @@ jobs:
         run: |
           gh release create "build-${{ github.run_number }}" out/* \
             --title "Home Compass 1.0.${{ github.run_number }}" \
-            --notes "home-compass.apk installs on your phone directly. home-compass.aab is the file to upload to Google Play." \
+            --notes "home-compass-test.apk: install this on your phone to try it (test ads). home-compass.aab: upload this to Google Play. home-compass-play.apk: the Play version with real ads, do not install it on your own phone." \
             --latest
