@@ -47,17 +47,49 @@ $('restore').addEventListener('click', async () => {
 A.price().then(p => { if (p) { $('buy').textContent = 'Get Pro · ' + p; $('up-buy').textContent = 'Get Pro · ' + p; } });
 
 // ---------- themes
-function applyTheme(t) {
-  if (!isPro()) t = 'dark';
-  if (t === 'dark') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#ffffff' : t === 'night' ? '#000000' : '#0f2a2e';
-  document.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === t)));
+// Sun height above the horizon (degrees) at a place and time, NOAA approximation
+function sunElevation(lat, lng, d = new Date()) {
+  const rad = Math.PI / 180, day = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5;
+  const hr = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+  const g = 2 * Math.PI / 365 * (day - 1 + (hr - 12) / 24);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const ha = ((hr * 60 + eqt + 4 * lng) / 4 - 180) * rad;
+  const cz = Math.sin(lat * rad) * Math.sin(decl) + Math.cos(lat * rad) * Math.cos(decl) * Math.cos(ha);
+  return 90 - Math.acos(Math.max(-1, Math.min(1, cz))) / rad;
 }
+const isDay = () => {
+  const m = HC.me;
+  if (m) return sunElevation(m.lat, m.lng) > -0.833;
+  const h = new Date().getHours(); return h >= 6 && h < 18; // until we know where you are
+};
+let shown = null;
+function applyTheme(choice) {
+  if (!isPro()) choice = 'dark';
+  const red = isPro() && store.get('red', false);
+  const t = red ? 'night' : choice === 'auto' ? (isDay() ? 'light' : 'dark') : choice;
+  if (t !== shown) {
+    shown = t;
+    if (t === 'dark') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+    document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#ffffff' : t === 'night' ? '#000000' : '#0f2a2e';
+  }
+  const pick = red ? 'night' : choice;
+  document.querySelectorAll('[data-theme-pick]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themePick === pick)));
+  $('d-red').setAttribute('aria-pressed', String(red));
+}
+const themeChoice = () => store.get('theme', 'auto');
 $('themes').addEventListener('click', e => {
   const b = e.target.closest('[data-theme-pick]'); if (!b) return;
-  if (b.dataset.themePick !== 'dark' && !isPro()) return upsell('Light and night red themes come with Pro.');
-  store.set('theme', b.dataset.themePick); applyTheme(b.dataset.themePick);
+  const t = b.dataset.themePick;
+  if (t !== 'dark' && !isPro()) return upsell('Automatic, light and night red themes come with Pro.');
+  if (t === 'night') store.set('red', true); else { store.set('red', false); store.set('theme', t); }
+  applyTheme(themeChoice());
 });
+// Quick red switch on the driving screen
+$('d-red').addEventListener('click', () => { store.set('red', !store.get('red', false)); applyTheme(themeChoice()); });
+setInterval(() => applyTheme(themeChoice()), 60000); // follow sunrise and sunset
+let hadLoc = false;
+HC.onTick.push(() => { if (HC.me && !hadLoc) { hadLoc = true; applyTheme(themeChoice()); } });
 
 // ---------- speed alert
 let audio = null, over = false, lastBeep = 0;
@@ -163,7 +195,7 @@ function refresh() {
   $('privacy-row').hidden = !A.privacyNeeded;
   $('testpro-row').hidden = !testBuild;
   $('testpro').checked = store.get('testpro', false);
-  applyTheme(store.get('theme', 'dark'));
+  applyTheme(themeChoice());
 }
 refresh();
 A.start(refresh);

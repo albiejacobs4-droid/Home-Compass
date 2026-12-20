@@ -110,3 +110,4 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 .d-dist{font-size:32px;font-weight:800}
 #d-arrow{transition:transform .15s linear}
 #drivebtn{order:3;flex-basis:100%}
+#d-red[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}

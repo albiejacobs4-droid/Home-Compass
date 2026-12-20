@@ -123,7 +123,9 @@
   <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="set-title">
     <div class="head"><h2 id="set-title">Settings</h2><button class="ghost small" id="set-close">Close</button></div>
     <label class="lbl">Theme <span class="tag" data-pro>Pro</span></label>
+    <p class="mute" style="margin-top:0">Auto is light by day and dark from sunset, wherever you are.</p>
     <div class="chips" id="themes">
+      <button type="button" class="ghost" data-theme-pick="auto" aria-pressed="false">Auto (sunset)</button>
       <button type="button" class="ghost" data-theme-pick="dark" aria-pressed="true">Dark</button>
       <button type="button" class="ghost" data-theme-pick="light" aria-pressed="false">Light</button>
       <button type="button" class="ghost" data-theme-pick="night" aria-pressed="false">Night red</button>
@@ -162,7 +164,7 @@
 
 <!-- Driving mode -->
 <div id="drive" class="drive" hidden>
-  <div class="drive-top"><span id="d-src" class="mute"></span><button class="ghost small" id="d-exit">Exit</button></div>
+  <div class="drive-top"><span id="d-src" class="mute"></span><div class="hbtns"><button class="ghost small" id="d-red" aria-pressed="false">Red</button><button class="ghost small" id="d-exit">Exit</button></div></div>
   <div class="d-speed"><span id="d-spd">0</span><span id="d-unit">km/h</span></div>
   <div class="d-alert" id="d-alert" hidden>Slow down</div>
   <div class="d-target">
