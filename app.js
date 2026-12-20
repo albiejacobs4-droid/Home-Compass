@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
-let places = [], sel = null, me = null, heading = null, hasCompass = false;
+let places = [], temp = null, sel = null, me = null, heading = null, hasCompass = false;
 try { places = JSON.parse(localStorage.getItem(KEY)) || []; sel = localStorage.getItem(SEL) || null; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); localStorage.setItem(SEL, sel || ''); } catch (e) {} };
 
@@ -133,8 +133,8 @@ function drawRose() {
   const letter = (l, a, r, size, fill, w) => `<g transform="rotate(${a}) translate(0,-${r})"><text class="cl" data-a="${a}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="${w}" fill="${fill}">${l}</text></g>`;
   [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, a]) => s += letter(l, a, 142, l === 'N' ? 34 : 28, l === 'N' ? '#ff6b4a' : '#f2f5f3', 800));
   [['NE', 45], ['SE', 135], ['SW', 225], ['NW', 315]].forEach(([l, a]) => s += letter(l, a, 146, 15, '#a9bdb9', 600));
-  if (me) places.forEach((p, i) => {
-    const b = bearing(me, p), c = COLORS[i % COLORS.length];
+  if (me) [...places, ...(temp ? [temp] : [])].forEach((p, i) => {
+    const b = bearing(me, p), c = p === temp ? '#ffffff' : COLORS[i % COLORS.length];
     s += p.id === sel
       ? `<g transform="rotate(${b})"><path d="M0,-122 L-24,-60 L-8,-66 L-8,40 L8,40 L8,-66 L24,-60 Z" fill="${c}" stroke="#0f2a2e" stroke-width="3"/></g>`
       : `<g transform="rotate(${b}) translate(0,-112)"><circle r="9" fill="${c}" stroke="#0f2a2e" stroke-width="3"/></g>`;
@@ -149,7 +149,7 @@ function turn() {
   readout();
 }
 function readout() {
-  const p = places.find(x => x.id === sel);
+  const p = sel === 'temp' ? temp : places.find(x => x.id === sel);
   if (!me) { $('big').textContent = '–'; $('sub').textContent = places.length ? 'Tap Start compass to find you' : 'Add a place, then tap Start compass'; return; }
   if (!p) { $('big').textContent = heading == null ? '–' : Math.round(heading) + '° ' + dirName(heading); $('sub').textContent = 'Add a place to point to it'; return; }
   const b = bearing(me, p);
@@ -164,22 +164,39 @@ function readout() {
 
 // ---------- list
 function renderList() {
-  $('list').innerHTML = places.length ? places.map((p, i) => {
+  const tmp = temp ? `<li class="temp ${sel === 'temp' ? 'on' : ''}"><span class="dot" style="background:#fff"></span>
+      <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}</div></button>
+      <div class="hbtns"><button class="small" data-savetemp>Save</button><button class="ghost small" data-cleartemp aria-label="Remove search result">✕</button></div></li>` : '';
+  $('list').innerHTML = tmp + ((places.length || temp) ? places.map((p, i) => {
     const meta = me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`);
     return `<li class="${p.id === sel ? 'on' : ''}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
       <button class="pick" data-pick="${p.id}" aria-label="Point to ${esc(p.name)}"><div class="pname">${esc(p.name)}</div><div class="pmeta">${meta}</div></button>
       <button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
-  }).join('') : '<li class="empty">No places yet. Tap <b>+ Add place</b> and choose Home.</li>';
+  }).join('') : '<li class="empty">No places yet. Tap <b>+ Add place</b> and choose Home.</li>');
   drawRose();
 }
 $('list').addEventListener('click', e => {
   const pk = e.target.closest('[data-pick]'), ed = e.target.closest('[data-edit]');
   if (pk) { sel = pk.dataset.pick; save(); renderList(); }
   if (ed) openSheet(places.find(p => p.id === ed.dataset.edit));
+  if (e.target.closest('[data-cleartemp]')) { temp = null; if (sel === 'temp') sel = places[0]?.id || null; save(); renderList(); }
+  if (e.target.closest('[data-savetemp]')) openSheet(null, temp);
 });
 
+// ---------- quick search
+const quick = attachSearch($('qsq'), $('qssugg'), x => {
+  temp = { id: 'temp', name: x.name || x.title, lat: x.lat, lng: x.lng, addr: x.sub ? x.title + ', ' + x.sub : x.title };
+  sel = 'temp'; renderList(); closeQuick();
+  if (!started) start();
+  scrollTo({ top: 0, behavior: 'smooth' });
+});
+const closeQuick = () => { $('qs').hidden = true; quick.clear(); };
+$('qsbtn').addEventListener('click', () => { $('qs').hidden = false; setTimeout(() => $('qsq').focus(), 50); });
+$('qs-close').addEventListener('click', closeQuick);
+$('qs').addEventListener('click', e => { if (e.target === $('qs')) closeQuick(); });
+
 // ---------- add / edit sheet
-let editing = null, draft = null;
+let editing = null, draft = null, fromTemp = false;
 $('chips').innerHTML = QUICK.map(n => `<button type="button" class="ghost" data-n="${n}" aria-pressed="false">${n}</button>`).join('');
 const syncChips = () => $('chips').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.n === $('pname').value.trim())));
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; $('pname').value = b.dataset.n; syncChips(); check(); });
@@ -196,7 +213,7 @@ const sheetSearch = attachSearch($('q'), $('sugg'), x => {
   setDraft(x, x.sub ? x.title + ', ' + x.sub : x.title);
   if (!$('pname').value.trim() && x.name) $('pname').value = x.name;
 });
-function openSheet(p) {
+function openSheet(p, from) {
   editing = p || null;
   const usedHome = places.some(x => x.name === 'Home' && x !== p);
   $('sheet-title').textContent = p ? 'Edit place' : 'Add a place';
@@ -204,6 +221,8 @@ function openSheet(p) {
   sheetSearch.clear(); $('sheetmsg').textContent = '';
   draft = null; $('chosen').hidden = true;
   if (p) setDraft(p, p.addr);
+  if (from) { setDraft(from, from.addr); $('pname').value = from.name; }
+  fromTemp = !!from;
   $('delbtn').hidden = !p;
   syncChips(); check();
   $('sheet').hidden = false;
@@ -217,7 +236,7 @@ $('savebtn').addEventListener('click', () => {
   if (!draft) return;
   const name = $('pname').value.trim() || 'Place';
   if (editing) Object.assign(editing, { name, ...draft });
-  else { const p = { id: Date.now().toString(36), name, ...draft }; places.push(p); sel = p.id; }
+  else { const p = { id: Date.now().toString(36), name, ...draft }; places.push(p); sel = p.id; if (fromTemp) temp = null; }
   save(); renderList(); closeSheet();
   toast(`Saved ${name}`);
 });
@@ -268,7 +287,7 @@ $('pick-ok').addEventListener('click', () => {
 $('locate').addEventListener('click', () => locateOnce(c => map.setView([c.lat, c.lng], 18), () => {}));
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!$('picker').hidden) $('pick-cancel').click(); else if (!$('sheet').hidden) closeSheet();
+  if (!$('picker').hidden) $('pick-cancel').click(); else if (!$('sheet').hidden) closeSheet(); else if (!$('qs').hidden) closeQuick();
 });
 
 // ---------- toast with undo

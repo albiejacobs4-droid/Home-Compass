@@ -16,7 +16,10 @@
 <main>
   <header>
     <h1>Home Compass</h1>
-    <button id="go">Start compass</button>
+    <div class="hbtns">
+      <button class="ghost icon" id="qsbtn" aria-label="Quick search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+      <button id="go">Start compass</button>
+    </div>
   </header>
 
   <div id="stage" aria-label="Compass">
@@ -75,6 +78,18 @@
       <button class="danger ghost" id="delbtn" hidden>Delete</button>
       <button id="savebtn" disabled>Save place</button>
     </div>
+  </div>
+</div>
+
+<!-- Quick search: point to any place without saving it -->
+<div id="qs" class="sheet top" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="qs-title">
+    <div class="head"><h2 id="qs-title">Where do you want to point?</h2><button class="ghost small" id="qs-close">Close</button></div>
+    <div class="searchwrap" style="margin-top:12px">
+      <input id="qsq" type="search" placeholder="Search a town, address or place" autocomplete="off" enterkeyhint="search">
+      <ul id="qssugg" class="sugg"></ul>
+    </div>
+    <p class="mute">The compass points there straight away. You can save it afterwards.</p>
   </div>
 </div>
 
