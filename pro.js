@@ -173,6 +173,68 @@ function drawDrive() {
 HC.onTick.push(drawDrive);
 setInterval(drawDrive, 1000);
 
+// ---------- mini map (OpenStreetMap)
+let mm = null, mmLayer = null, mmTiles = null, tileFails = 0;
+function greatCircle(a, b, n = 64) {
+  const r = Math.PI / 180, p1 = a.lat * r, l1 = a.lng * r, p2 = b.lat * r, l2 = b.lng * r;
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((l2 - l1) / 2) ** 2));
+  if (d < 1e-6) return [[a.lat, a.lng], [b.lat, b.lng]];
+  const pts = [];
+  let prev = null;
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+    const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+    const z = A * Math.sin(p1) + B * Math.sin(p2);
+    let lng = Math.atan2(y, x) / r;
+    if (prev != null) while (lng - prev > 180) lng -= 360;
+    if (prev != null) while (prev - lng > 180) lng += 360;
+    prev = lng;
+    pts.push([Math.atan2(z, Math.sqrt(x * x + y * y)) / r, lng]);
+  }
+  return pts;
+}
+function drawMap() {
+  const t = HC.target(), me = HC.me;
+  if (!t || $('minimap').hidden) return;
+  $('mm-title').textContent = t.name;
+  if (!window.L) { $('mm-msg').textContent = 'The map needs an internet connection. The compass still works without it.'; return; }
+  if (!mm) {
+    mm = L.map('mm', { zoomControl: true, attributionControl: true });
+    mmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mm);
+    mmTiles.on('tileerror', () => { if (++tileFails > 3) $('mm-msg').textContent = navigator.onLine ? 'Some map tiles could not load. Try again in a moment.' : "You're offline, so the map can't load. The compass still works."; });
+    mmTiles.on('tileload', () => { tileFails = 0; $('mm-msg').textContent = mmMsg; });
+  }
+  if (mmLayer) mmLayer.remove();
+  mmLayer = L.layerGroup().addTo(mm);
+  const icon = cls => L.divIcon({ className: '', html: `<div class="${cls}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+  L.marker([t.lat, t.lng], { icon: icon('pl-dot'), title: t.name }).addTo(mmLayer);
+  if (me) {
+    L.marker([me.lat, me.lng], { icon: icon('me-dot'), title: 'You' }).addTo(mmLayer);
+    const line = L.polyline(greatCircle(me, t), { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6b4a', weight: 4, dashArray: '8 8' }).addTo(mmLayer);
+    if (!mmFitted) { mm.fitBounds(line.getBounds(), { padding: [30, 30], maxZoom: 16 }); mmFitted = true; }
+    mmMsg = `${HC.fmtD(HC.dist(me, t))} in a straight line, ${HC.dirName(HC.bearing(me, t))} of you. The dashed line is the direction the arrow points.`;
+  } else {
+    if (!mmFitted) mm.setView([t.lat, t.lng], 14);
+    mmMsg = 'Tap Start compass to see yourself on the map too.';
+  }
+  $('mm-msg').textContent = navigator.onLine ? mmMsg : "You're offline, so the map can't load. The compass still works.";
+  setTimeout(() => mm.invalidateSize(), 50);
+}
+let mmMsg = '', mmFitted = false;
+HC.openMap = () => {
+  if (!isPro()) return upsell('The map view comes with Pro: see where a place is, with a line from you to it.');
+  $('minimap').hidden = false;
+  mmFitted = false;
+  drawMap();
+  $('minimap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('mm-close').addEventListener('click', () => $('minimap').hidden = true);
+addEventListener('online', drawMap);
+// Keep the map up to date as you move (at most every 20 s)
+let mmLast = 0;
+HC.onTick.push(() => { if (!$('minimap').hidden && Date.now() - mmLast > 20000) { mmLast = Date.now(); drawMap(); } });
+
 // ---------- settings sheet
 $('setbtn').addEventListener('click', () => { alertSettings(); refresh(); $('settings').hidden = false; });
 $('set-close').addEventListener('click', () => $('settings').hidden = true);

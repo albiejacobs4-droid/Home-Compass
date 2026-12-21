@@ -176,12 +176,12 @@ function renderList() {
   if (!sel || (sel !== 'temp' && !places.some(x => x.id === sel))) sel = places[0]?.id || (temp ? 'temp' : null);
   const tmp = temp ? `<li class="temp ${sel === 'temp' ? 'on' : ''}"><span class="dot" style="background:#fff"></span>
       <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}</div></button>
-      <div class="hbtns"><button class="small" data-savetemp>Save</button><button class="ghost small" data-cleartemp aria-label="Remove search result">✕</button></div></li>` : '';
+      <div class="hbtns"><button class="ghost small" data-map="temp" aria-label="Show on a map">Map</button><button class="small" data-savetemp>Save</button><button class="ghost small" data-cleartemp aria-label="Remove search result">✕</button></div></li>` : '';
   $('list').innerHTML = tmp + ((places.length || temp) ? places.map((p, i) => {
     const meta = me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`);
     return `<li class="${p.id === sel ? 'on' : ''}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
       <button class="pick" data-pick="${p.id}" aria-label="Point to ${esc(p.name)}"><div class="pname">${esc(p.name)}</div><div class="pmeta">${meta}</div></button>
-      <button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
+      <div class="hbtns"><button class="ghost small" data-map="${p.id}" aria-label="Show ${esc(p.name)} on a map">Map</button><button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div></li>`;
   }).join('') : '<li class="empty">No places yet. Tap <b>+ Add place</b> and choose Home.</li>');
   drawRose();
 }
@@ -189,6 +189,8 @@ $('list').addEventListener('click', e => {
   const pk = e.target.closest('[data-pick]'), ed = e.target.closest('[data-edit]');
   if (pk) { sel = pk.dataset.pick; save(); renderList(); }
   if (ed) openSheet(places.find(p => p.id === ed.dataset.edit));
+  const mp = e.target.closest('[data-map]');
+  if (mp) { sel = mp.dataset.map; save(); renderList(); HC.openMap(); }
   if (e.target.closest('[data-cleartemp]')) { temp = null; if (sel === 'temp') sel = places[0]?.id || null; save(); renderList(); }
   if (e.target.closest('[data-savetemp]') && HC.canAddPlace()) openSheet(null, temp);
 });
@@ -427,6 +429,7 @@ window.HC = {
   setUseGps: v => { useGps = v; },
   start: () => start(),
   canAddPlace: () => true, // replaced by pro.js
+  openMap: () => {}, // replaced by pro.js
   fmtD, bearing, dist, dirName, onTick: []
 };
 const _turn = turn;
