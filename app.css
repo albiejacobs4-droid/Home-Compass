@@ -118,3 +118,4 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 .me-dot{width:18px;height:18px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
 .pl-dot{width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
 .places li.empty{display:block}
+.foot{text-align:center;margin-top:28px}
