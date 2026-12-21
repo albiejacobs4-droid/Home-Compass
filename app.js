@@ -272,6 +272,35 @@ function locateOnce(ok, bad) {
   navigator.geolocation.getCurrentPosition(p => { me = { lat: p.coords.latitude, lng: p.coords.longitude }; ok(me); }, bad, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 }
 
+// ---------- map styles: street map or satellite, shared by every map in the app
+// Satellite photos come from Esri World Imagery. Before going public, add a free ArcGIS Location Platform API key here.
+const ESRI_KEY = '';
+const MKEY = 'homecompass.mapstyle.v1';
+let mapStyle = 'map';
+try { mapStyle = localStorage.getItem(MKEY) || 'map'; } catch (e) {}
+const esri = svc => ESRI_KEY
+  ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}?token=${ESRI_KEY}`
+  : `https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`;
+const styledMaps = [];
+function styleMap(m) {
+  const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+  const sat = L.layerGroup([
+    L.tileLayer(esri('World_Imagery'), { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri('Reference/World_Boundaries_and_Places'), { maxZoom: 19, maxNativeZoom: 18 }),
+    L.tileLayer(esri('Reference/World_Transportation'), { maxZoom: 19, maxNativeZoom: 18, opacity: 0.8 })
+  ]);
+  const entry = { m, street, sat, apply() { if (mapStyle === 'sat') { street.remove(); sat.addTo(m); } else { sat.remove(); street.addTo(m); } } };
+  styledMaps.push(entry); entry.apply();
+  return street; // street layer reports tile errors
+}
+function setMapStyle(st) {
+  mapStyle = st;
+  try { localStorage.setItem(MKEY, st); } catch (e) {}
+  styledMaps.forEach(e => e.apply());
+  document.querySelectorAll('.stylebtn').forEach(b => b.textContent = st === 'sat' ? 'Map' : 'Satellite');
+}
+document.addEventListener('click', e => { if (e.target.closest('.stylebtn')) setMapStyle(mapStyle === 'sat' ? 'map' : 'sat'); });
+
 // ---------- full screen map picker
 let map = null, revTimer = null, revSeq = 0;
 let pickMode = 'save';
@@ -283,7 +312,7 @@ function openPicker(mode) {
   const start = (pickMode === 'quick' ? null : draft) || me;
   if (!map) {
     map = L.map('map', { zoomControl: false, attributionControl: true }).setView(start ? [start.lat, start.lng] : [20, 10], start ? 17 : 2);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    styleMap(map);
     map.on('moveend', () => {
       clearTimeout(revTimer);
       $('pick-addr').textContent = '…';
@@ -447,9 +476,10 @@ window.HC = {
   start: () => start(),
   canAddPlace: () => true, // replaced by pro.js
   openMap: () => {}, // replaced by pro.js
-  fmtD, bearing, dist, dirName, onTick: []
+  fmtD, bearing, dist, dirName, styleMap, onTick: []
 };
 const _turn = turn;
 turn = function () { _turn(); HC.onTick.forEach(f => f()); };
 setUnits(units);
+setMapStyle(mapStyle);
 }

@@ -70,7 +70,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 .pick-bottom{position:absolute;left:0;right:0;bottom:0;z-index:600;background:var(--bg);border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
 .pick-bottom .row{justify-content:flex-end}
 #pick-addr{font-weight:700;min-height:1.5em;overflow-wrap:anywhere}
-.fab{position:absolute;right:14px;bottom:170px;z-index:600;width:52px;height:52px;padding:0;border-radius:50%;font-size:24px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.fab{position:absolute;right:14px;bottom:200px;z-index:600;width:52px;height:52px;padding:0;border-radius:50%;font-size:24px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
 .leaflet-container{background:#d9e3e0;font:inherit}
 
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom) + var(--adh,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:12px;z-index:1200;max-width:calc(100% - 32px)}
@@ -126,3 +126,5 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 button{white-space:nowrap}
 section .head{flex-wrap:wrap}
 h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
+.fabtext{position:absolute;right:14px;bottom:262px;z-index:600;min-height:44px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
+#map .leaflet-bottom{bottom:150px}.leaflet-control-attribution{font-size:11px;max-width:70vw}

@@ -201,7 +201,7 @@ function drawMap() {
   if (!window.L) { $('mm-msg').textContent = 'The map needs an internet connection. The compass still works without it.'; return; }
   if (!mm) {
     mm = L.map('mm', { zoomControl: true, attributionControl: true });
-    mmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mm);
+    mmTiles = HC.styleMap(mm);
     mmTiles.on('tileerror', () => { if (++tileFails > 3) $('mm-msg').textContent = navigator.onLine ? 'Some map tiles could not load. Try again in a moment.' : "You're offline, so the map can't load. The compass still works."; });
     mmTiles.on('tileload', () => { tileFails = 0; $('mm-msg').textContent = mmMsg; });
   }
