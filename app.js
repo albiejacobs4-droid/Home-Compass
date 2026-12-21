@@ -182,7 +182,7 @@ function renderList() {
     return `<li class="${p.id === sel ? 'on' : ''}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
       <button class="pick" data-pick="${p.id}" aria-label="Point to ${esc(p.name)}"><div class="pname">${esc(p.name)}</div><div class="pmeta">${meta}</div></button>
       <div class="hbtns"><button class="ghost small" data-map="${p.id}" aria-label="Show ${esc(p.name)} on a map">Map</button><button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div></li>`;
-  }).join('') : '<li class="empty">No places yet. Tap <b>+ Add place</b> and choose Home.</li>');
+  }).join('') : '<li class="empty"><span>No places yet. Tap <b>+ Add place</b> or <b>Add on map</b> to save your Home.</span></li>');
   drawRose();
 }
 $('list').addEventListener('click', e => {
@@ -225,7 +225,7 @@ const sheetSearch = attachSearch($('q'), $('sugg'), x => {
   setDraft(x, x.sub ? x.title + ', ' + x.sub : x.title);
   if (!$('pname').value.trim() && x.name) $('pname').value = x.name;
 });
-function openSheet(p, from) {
+function openSheet(p, from, noFocus) {
   editing = p || null;
   const usedHome = places.some(x => x.name === 'Home' && x !== p);
   $('sheet-title').textContent = p ? 'Edit place' : 'Add a place';
@@ -238,7 +238,7 @@ function openSheet(p, from) {
   $('delbtn').hidden = !p;
   syncChips(); check();
   $('sheet').hidden = false;
-  setTimeout(() => (p ? $('pname') : $('q')).focus(), 50);
+  if (!noFocus) setTimeout(() => (p ? $('pname') : $('q')).focus(), 50);
 }
 const closeSheet = () => { $('sheet').hidden = true; editing = null; };
 $('addbtn').addEventListener('click', () => { if (HC.canAddPlace()) openSheet(); });
@@ -287,9 +287,12 @@ function openPicker() {
     });
   } else if (start) map.setView([start.lat, start.lng], 17);
   setTimeout(() => { map.invalidateSize(); map.fire('moveend'); }, 60);
+  if (!start) locateOnce(c => map.setView([c.lat, c.lng], 17), () => {}); // start the map where you are
 }
 const mapSearch = attachSearch($('mq'), $('msugg'), x => { map.setView([x.lat, x.lng], 18); $('mq').blur(); });
 $('openmap').addEventListener('click', openPicker);
+// Straight to the map: pick the spot first, then name it
+$('addmapbtn').addEventListener('click', () => { if (!HC.canAddPlace()) return; openSheet(null, null, true); openPicker(); });
 $('pick-cancel').addEventListener('click', () => { $('picker').hidden = true; mapSearch.clear(); });
 $('pick-ok').addEventListener('click', () => {
   const c = map.getCenter(), a = $('pick-addr').textContent;
