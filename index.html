@@ -17,11 +17,15 @@
   <header>
     <h1>Home Compass</h1>
     <div class="hbtns">
-      <button class="ghost icon" id="qsbtn" aria-label="Quick search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
       <button class="ghost icon" id="setbtn" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
-      <button id="go">Start compass</button>
+      <button id="go">Start</button>
     </div>
   </header>
+
+  <div class="whereto">
+    <button type="button" class="wbar" id="qsbtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span>Where to?</span></button>
+    <button type="button" class="ghost wmap" id="qmapbtn" aria-label="Pick a spot on the map"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 22s7-7.6 7-13a7 7 0 0 0-14 0c0 5.4 7 13 7 13z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="9" r="2.6" fill="currentColor"/></svg><span>Map</span></button>
+  </div>
 
   <div id="stage" aria-label="Compass">
     <svg viewBox="-200 -200 400 400" role="img">
@@ -114,7 +118,8 @@
       <input id="qsq" type="search" placeholder="Search a town, address or place" autocomplete="off" enterkeyhint="search">
       <ul id="qssugg" class="sugg"></ul>
     </div>
-    <p class="mute">The compass points there straight away. You can save it afterwards.</p>
+    <div class="row"><button class="ghost" id="qs-map">Pick on map instead</button></div>
+    <p class="mute">The compass points there straight away. You can save it afterwards if you like.</p>
   </div>
 </div>
 

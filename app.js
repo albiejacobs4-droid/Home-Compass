@@ -159,7 +159,7 @@ function turn() {
 }
 function readout() {
   const p = sel === 'temp' ? temp : places.find(x => x.id === sel);
-  if (!me) { $('big').textContent = '–'; $('sub').textContent = places.length ? 'Tap Start compass to find you' : 'Add a place, then tap Start compass'; return; }
+  if (!me) { $('big').textContent = '–'; $('sub').textContent = places.length ? 'Tap Start to find you' : 'Add a place, then tap Start compass'; return; }
   if (!p) { $('big').textContent = heading == null ? '–' : Math.round(heading) + '° ' + dirName(heading); $('sub').textContent = 'Add a place to point to it'; return; }
   const b = bearing(me, p);
   $('big').textContent = fmtD(dist(me, p));
@@ -203,6 +203,8 @@ const quick = attachSearch($('qsq'), $('qssugg'), x => {
   scrollTo({ top: 0, behavior: 'smooth' });
 });
 const closeQuick = () => { $('qs').hidden = true; quick.clear(); };
+$('qs-map').addEventListener('click', () => openPicker('quick'));
+$('qmapbtn').addEventListener('click', () => openPicker('quick'));
 $('qsbtn').addEventListener('click', () => { $('qs').hidden = false; setTimeout(() => $('qsq').focus(), 50); });
 $('qs-close').addEventListener('click', closeQuick);
 $('qs').addEventListener('click', e => { if (e.target === $('qs')) closeQuick(); });
@@ -272,10 +274,13 @@ function locateOnce(ok, bad) {
 
 // ---------- full screen map picker
 let map = null, revTimer = null, revSeq = 0;
-function openPicker() {
+let pickMode = 'save';
+function openPicker(mode) {
+  pickMode = mode === 'quick' ? 'quick' : 'save';
+  $('pick-ok').textContent = pickMode === 'quick' ? 'Point here' : 'Use this spot';
   if (!window.L) { $('sheetmsg').textContent = 'The map needs an internet connection.'; return; }
   $('picker').hidden = false; $('toast').hidden = true;
-  const start = draft || me;
+  const start = (pickMode === 'quick' ? null : draft) || me;
   if (!map) {
     map = L.map('map', { zoomControl: false, attributionControl: true }).setView(start ? [start.lat, start.lng] : [20, 10], start ? 17 : 2);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
@@ -290,13 +295,22 @@ function openPicker() {
   if (!start) locateOnce(c => map.setView([c.lat, c.lng], 17), () => {}); // start the map where you are
 }
 const mapSearch = attachSearch($('mq'), $('msugg'), x => { map.setView([x.lat, x.lng], 18); $('mq').blur(); });
-$('openmap').addEventListener('click', openPicker);
+$('openmap').addEventListener('click', () => openPicker());
 // Straight to the map: pick the spot first, then name it
 $('addmapbtn').addEventListener('click', () => { if (!HC.canAddPlace()) return; openSheet(null, null, true); openPicker(); });
 $('pick-cancel').addEventListener('click', () => { $('picker').hidden = true; mapSearch.clear(); });
 $('pick-ok').addEventListener('click', () => {
-  const c = map.getCenter(), a = $('pick-addr').textContent;
-  setDraft({ lat: c.lat, lng: c.lng }, a === '…' ? '' : a);
+  const c = map.getCenter(), a = $('pick-addr').textContent, addr = a === '…' ? '' : a;
+  if (pickMode === 'quick') {
+    // Point to this spot without saving it
+    const name = addr && !/^-?\d/.test(addr) ? addr.split(',')[0] : 'Map pin';
+    temp = { id: 'temp', name, lat: c.lat, lng: c.lng, addr };
+    sel = 'temp'; renderList(); if (!started) start();
+    $('picker').hidden = true; mapSearch.clear(); closeQuick();
+    scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  setDraft({ lat: c.lat, lng: c.lng }, addr);
   $('picker').hidden = true; mapSearch.clear();
 });
 $('locate').addEventListener('click', () => locateOnce(c => map.setView([c.lat, c.lng], 18), () => {}));

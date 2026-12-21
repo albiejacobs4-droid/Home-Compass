@@ -216,7 +216,7 @@ function drawMap() {
     mmMsg = `${HC.fmtD(HC.dist(me, t))} in a straight line, ${HC.dirName(HC.bearing(me, t))} of you. The dashed line is the direction the arrow points.`;
   } else {
     if (!mmFitted) mm.setView([t.lat, t.lng], 14);
-    mmMsg = 'Tap Start compass to see yourself on the map too.';
+    mmMsg = 'Tap Start to see yourself on the map too.';
   }
   $('mm-msg').textContent = navigator.onLine ? mmMsg : "You're offline, so the map can't load. The compass still works.";
   setTimeout(() => mm.invalidateSize(), 50);
