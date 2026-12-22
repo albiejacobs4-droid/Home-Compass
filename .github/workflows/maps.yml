@@ -1,0 +1,46 @@
+name: Build offline maps
+
+# Run this by hand (Actions tab, Build offline maps, Run workflow) to refresh the downloadable maps.
+on:
+  workflow_dispatch:
+    inputs:
+      maxzoom:
+        description: Most detailed zoom level (13 shows streets in towns, 14 is more detailed but about twice the size)
+        default: "13"
+
+permissions:
+  contents: write
+
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MAXZOOM: ${{ inputs.maxzoom }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pmtiles tool
+        run: |
+          gh release download -R protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' -O pmtiles.tgz
+          tar xzf pmtiles.tgz pmtiles
+          sudo mv pmtiles /usr/local/bin/
+          pmtiles version || true
+
+      - name: Find the newest Protomaps build
+        run: |
+          for i in 0 1 2 3 4 5 6 7 8 9; do
+            d=$(date -u -d "-$i day" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then
+              echo "SRC=https://build.protomaps.com/$d.pmtiles" >> "$GITHUB_ENV"; echo "using $d"; break
+            fi
+          done
+
+      - name: Cut out the regions
+        run: node scripts/maps-extract.js
+
+      - name: Publish to the maps release
+        run: |
+          gh release view maps-v1 > /dev/null 2>&1 || gh release create maps-v1 --title "Offline maps" --latest=false \
+            --notes "Downloadable offline maps for Home Compass. Map data © OpenStreetMap contributors (ODbL), via Protomaps."
+          gh release upload maps-v1 out/* --clobber

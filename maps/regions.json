@@ -1,0 +1,7 @@
+[
+  {"id": "south-africa", "name": "South Africa, Lesotho and Eswatini", "bbox": [16.45, -34.84, 32.95, -22.12]},
+  {"id": "namibia", "name": "Namibia", "bbox": [11.70, -28.97, 25.26, -16.96]},
+  {"id": "botswana", "name": "Botswana", "bbox": [19.99, -26.91, 29.38, -17.78]},
+  {"id": "zimbabwe", "name": "Zimbabwe", "bbox": [25.23, -22.42, 33.07, -15.60]},
+  {"id": "mozambique", "name": "Mozambique", "bbox": [30.20, -26.87, 40.85, -10.47]}
+]
