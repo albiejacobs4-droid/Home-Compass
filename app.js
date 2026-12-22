@@ -74,16 +74,32 @@ function label(f) {
   const rest = [p.name && street ? street : '', p.district, p.city, p.state, p.country].filter(x => x && x !== title);
   return { title, sub: [...new Set(rest)].join(', ') };
 }
-async function search(q, near) {
-  let u = 'https://photon.komoot.io/api/?limit=6&q=' + encodeURIComponent(q);
+// Search stays in the country you're in. The country comes from your GPS position.
+const CKEY = 'homecompass.country.v1';
+let country = localStorage.getItem(CKEY), countryAt = null;
+function countryName(cc) { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(cc); } catch (e) { return cc; } }
+async function detectCountry(c) {
+  if (countryAt && dist(countryAt, c) < 20000) return;
+  countryAt = c;
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&limit=1`);
+    const cc = (await r.json()).features[0]?.properties?.countrycode;
+    if (cc) { country = cc.toUpperCase(); localStorage.setItem(CKEY, country); }
+  } catch (e) { countryAt = null; }
+}
+async function search(q, near, everywhere) {
+  const cc = everywhere ? null : country;
+  let u = `https://photon.komoot.io/api/?limit=${cc ? 25 : 6}&q=` + encodeURIComponent(q);
   const lang = (navigator.language || 'en').slice(0, 2);
   if (['en', 'de', 'fr', 'it'].includes(lang)) u += '&lang=' + lang;
   if (near) u += `&lat=${near.lat.toFixed(3)}&lon=${near.lng.toFixed(3)}`;
   try {
     const r = await fetch(u); if (!r.ok) throw 0;
-    return (await r.json()).features.map(f => ({ ...label(f), lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+    let fs = (await r.json()).features;
+    if (cc) fs = fs.filter(f => (f.properties?.countrycode || '').toUpperCase() === cc);
+    return fs.slice(0, 6).map(f => ({ ...label(f), lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
   } catch (e) {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=' + encodeURIComponent(q));
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=' + encodeURIComponent(q) + (cc ? '&countrycodes=' + cc.toLowerCase() : ''));
     return (await r.json()).map(f => { const parts = f.display_name.split(', '); return { title: parts[0], sub: parts.slice(1).join(', '), lat: +f.lat, lng: +f.lon }; });
   }
 }
@@ -98,7 +114,7 @@ async function reverse(c) {
 
 // Search box with suggestions as you type
 function attachSearch(input, list, onPick) {
-  let timer = null, seq = 0, items = [];
+  let timer = null, seq = 0, items = [], everywhere = false, lastQ = '';
   const show = arr => {
     items = arr;
     list.innerHTML = arr.map((x, i) => `<li><button type="button" data-i="${i}"><div class="t">${esc(x.title)}</div>${x.sub ? `<div class="s">${esc(x.sub)}</div>` : ''}</button></li>`).join('');
@@ -118,15 +134,24 @@ function attachSearch(input, list, onPick) {
       return;
     }
     if (q.length < 3) return show([]);
+    if (q !== lastQ && !q.startsWith(lastQ)) everywhere = false;
+    lastQ = q;
     timer = setTimeout(async () => {
       const my = ++seq;
-      try { const r = await search(q, me); if (my === seq) show(r.length ? r : [{ title: 'Nothing found', sub: 'Try adding the town or postcode', none: true }]); }
+      try {
+        const local = country && !everywhere, r = await search(q, me, !local);
+        if (my !== seq) return;
+        const out = r.length ? r : [{ title: local ? 'Nothing found in ' + countryName(country) : 'Nothing found', sub: 'Try adding the town or postcode', none: true }];
+        if (local) out.push({ title: '🌍 Search all countries', sub: 'Showing places in ' + countryName(country) + ' only', all: true });
+        show(out);
+      }
       catch (e) { if (my === seq) show([{ title: navigator.onLine ? 'Search is not responding' : "You're offline, so search can't look up addresses", sub: 'Type coordinates like -26.2, 28.04, use your saved places, or Mark this spot', none: true }]); }
     }, 350);
   });
   list.addEventListener('click', e => {
     const b = e.target.closest('[data-i]'); if (!b) return;
     const x = items[+b.dataset.i]; if (x.none) return;
+    if (x.all) { everywhere = true; input.dispatchEvent(new Event('input')); return; }
     show([]); onPick(x);
   });
   return { clear: () => { input.value = ''; show([]); } };
@@ -273,7 +298,7 @@ function locateOnce(ok, bad, slow) {
   if (me && Date.now() - lastFixAt < 15000) return ok(me); // the compass already knows where you are
   // With no mobile signal the phone needs a GPS fix from satellites alone, which can take a few minutes
   const t = setTimeout(() => slow && slow(), 8000);
-  navigator.geolocation.getCurrentPosition(p => { clearTimeout(t); me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now(); ok(me); },
+  navigator.geolocation.getCurrentPosition(p => { clearTimeout(t); me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now(); detectCountry(me); ok(me); },
     e => { clearTimeout(t); bad(e); }, { enableHighAccuracy: true, timeout: 180000, maximumAge: 15000 });
 }
 
@@ -471,7 +496,7 @@ async function start() {
   $('status').textContent = 'Finding your location…';
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(p => {
-      me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now();
+      me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now(); detectCountry(me);
       showPos(p.coords);
       updateSpeed(p);
       // While moving, follow the GPS direction of travel: inside a car the phone's compass is thrown off by metal and electronics
