@@ -108,7 +108,7 @@ function attachSearch(input, list, onPick) {
     const q = input.value.trim();
     if (!q) return show([]);
     const c = parseLoc(q);
-    if (c) return show([{ title: nameFromLink(q) || 'Coordinates', sub: c.lat.toFixed(5) + ', ' + c.lng.toFixed(5), ...c }]);
+    if (c) return show([{ title: nameFromLink(q) || 'Pinned spot', sub: c.lat.toFixed(5) + ', ' + c.lng.toFixed(5), ...c }]);
     if (isShortLink(q)) {
       if (!isNative) return show([{ title: 'Short Google link', sub: 'Open it in your browser and paste the long address, or type the address instead', none: true }]);
       const my = ++seq;
@@ -121,7 +121,7 @@ function attachSearch(input, list, onPick) {
     timer = setTimeout(async () => {
       const my = ++seq;
       try { const r = await search(q, me); if (my === seq) show(r.length ? r : [{ title: 'Nothing found', sub: 'Try adding the town or postcode', none: true }]); }
-      catch (e) { if (my === seq) show([{ title: 'Search is offline', sub: 'Check your connection', none: true }]); }
+      catch (e) { if (my === seq) show([{ title: navigator.onLine ? 'Search is not responding' : "You're offline, so search can't look up addresses", sub: 'Type coordinates like -26.2, 28.04, use your saved places, or Mark this spot', none: true }]); }
     }, 350);
   });
   list.addEventListener('click', e => {
@@ -265,11 +265,16 @@ $('delbtn').addEventListener('click', () => {
 $('usehere').addEventListener('click', () => {
   $('sheetmsg').textContent = 'Finding you…';
   locateOnce(c => { setDraft(c, ''); reverse(c).then(a => draft && draft.lat === c.lat && setDraft(c, a)); },
-    err => $('sheetmsg').textContent = 'Could not get your location: ' + err.message);
+    err => $('sheetmsg').textContent = err.code === 1 ? 'Location is off. Allow location for Home Compass in your phone settings.' : 'No GPS fix yet. Move to where you can see the open sky and try again.',
+    () => $('sheetmsg').textContent = 'Still finding you… Without mobile signal this can take a few minutes. Stand where you can see the sky.');
 });
-function locateOnce(ok, bad) {
+function locateOnce(ok, bad, slow) {
   if (!navigator.geolocation) return bad({ message: 'not available on this device' });
-  navigator.geolocation.getCurrentPosition(p => { me = { lat: p.coords.latitude, lng: p.coords.longitude }; ok(me); }, bad, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  if (me && Date.now() - lastFixAt < 15000) return ok(me); // the compass already knows where you are
+  // With no mobile signal the phone needs a GPS fix from satellites alone, which can take a few minutes
+  const t = setTimeout(() => slow && slow(), 8000);
+  navigator.geolocation.getCurrentPosition(p => { clearTimeout(t); me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now(); ok(me); },
+    e => { clearTimeout(t); bad(e); }, { enableHighAccuracy: true, timeout: 180000, maximumAge: 15000 });
 }
 
 // ---------- map styles: street map or satellite, shared by every map in the app
@@ -321,6 +326,7 @@ function openPicker(mode) {
     });
   } else if (start) map.setView([start.lat, start.lng], 17);
   setTimeout(() => { map.invalidateSize(); map.fire('moveend'); }, 60);
+  if (!navigator.onLine) setTimeout(() => $('pick-addr').textContent = "You're offline, so the map can't load. You can still use Mark this spot, or type coordinates in the search.", 700);
   if (!start) locateOnce(c => map.setView([c.lat, c.lng], 17), () => {}); // start the map where you are
 }
 const mapSearch = attachSearch($('mq'), $('msugg'), x => { map.setView([x.lat, x.lng], 18); $('mq').blur(); });
@@ -357,6 +363,40 @@ function toast(msg, undo) {
 }
 $('toast-undo').addEventListener('click', () => { if (undoFn) undoFn(); $('toast').hidden = true; });
 
+// ---------- position readout, works without signal
+let lastFixAt = 0, lastCoords = null;
+const fmtCoord = (v, pos, neg) => Math.abs(v).toFixed(5) + '° ' + (v >= 0 ? pos : neg);
+function showPos(c) {
+  lastCoords = c;
+  $('pos').textContent = fmtCoord(c.latitude, 'N', 'S') + ', ' + fmtCoord(c.longitude, 'E', 'W');
+  const imp = units === 'imperial', bits = [];
+  if (c.accuracy) bits.push('±' + (imp ? Math.round(c.accuracy * 3.28084) + ' ft' : Math.round(c.accuracy) + ' m'));
+  if (c.altitude != null && !isNaN(c.altitude)) bits.push((imp ? Math.round(c.altitude * 3.28084).toLocaleString() + ' ft' : Math.round(c.altitude).toLocaleString() + ' m') + ' altitude');
+  $('posx').textContent = bits.join(' · ') + ' · tap to copy';
+}
+$('poscopy').addEventListener('click', async () => {
+  if (!me) { start(); return; }
+  const txt = me.lat.toFixed(6) + ', ' + me.lng.toFixed(6);
+  try { await navigator.clipboard.writeText(txt); toast('Copied ' + txt); } catch (e) { toast(txt); }
+});
+// Mark this spot: save where you are with one tap (no internet needed)
+$('markbtn').addEventListener('click', () => {
+  if (!HC.canAddPlace()) return;
+  toast('Finding you…');
+  locateOnce(c => {
+    const d = new Date(), name = 'Spot ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const p = { id: Date.now().toString(36), name, lat: c.lat, lng: c.lng, addr: '' };
+    places.push(p); sel = p.id; save(); renderList();
+    toast(`Saved ${name}. Tap Edit to rename it.`);
+    if (navigator.onLine) reverse(c).then(a => { if (!/^-?\d/.test(a)) { p.addr = a; save(); } });
+    if (!started) start();
+  }, e => toast(e.code === 1 ? 'Location is off for Home Compass.' : 'No GPS fix yet. Try where you can see the sky.'),
+  () => toast('Still finding you… without signal this can take a few minutes.'));
+});
+// Offline notice
+const net = () => { $('offtag').hidden = navigator.onLine; };
+addEventListener('online', net); addEventListener('offline', net); net();
+
 // ---------- speed
 let lastFix = null, speedMs = null, speedAt = 0;
 function updateSpeed(p) {
@@ -386,7 +426,7 @@ function setUnits(u) {
   try { localStorage.setItem(UKEY, u); } catch (e) {}
   $('u-metric').setAttribute('aria-pressed', String(u === 'metric'));
   $('u-imperial').setAttribute('aria-pressed', String(u === 'imperial'));
-  showSpeed(); renderList();
+  showSpeed(); renderList(); if (lastCoords) showPos(lastCoords);
 }
 $('u-metric').addEventListener('click', () => setUnits('metric'));
 $('u-imperial').addEventListener('click', () => setUnits('imperial'));
@@ -431,7 +471,8 @@ async function start() {
   $('status').textContent = 'Finding your location…';
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(p => {
-      me = { lat: p.coords.latitude, lng: p.coords.longitude };
+      me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now();
+      showPos(p.coords);
       updateSpeed(p);
       // While moving, follow the GPS direction of travel: inside a car the phone's compass is thrown off by metal and electronics
       updateCourse(p);
@@ -444,10 +485,10 @@ async function start() {
       if (!hasCompass) $('status').textContent = 'Waiting for compass…'; else if (!nativeCompass && !gpsActive) $('status').textContent = '';
       renderList();
     }, err => {
-      if (err.code !== 1) { if (!me) $('status').textContent = 'Looking for a GPS signal…'; return; } // weak signal: keep trying
+      if (err.code !== 1) { if (!me) $('status').textContent = 'Looking for GPS… With no mobile signal the first fix can take a few minutes. Stand where you can see the sky.'; return; } // keep trying
       $('status').textContent = 'Location is off. Allow location for Home Compass in your phone settings.'; started = false;
     },
-    { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 120000 });
   } else $('status').textContent = 'This device has no location support.';
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
