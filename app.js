@@ -204,7 +204,7 @@ const quick = attachSearch($('qsq'), $('qssugg'), x => {
 });
 const closeQuick = () => { $('qs').hidden = true; quick.clear(); };
 $('qs-map').addEventListener('click', () => openPicker('quick'));
-$('qmapbtn').addEventListener('click', () => openPicker('quick'));
+$('qmapbtn').addEventListener('click', () => { if (!navigator.onLine && HC.openOfflineMap && HC.openOfflineMap()) return; openPicker('quick'); });
 $('qsbtn').addEventListener('click', () => { $('qs').hidden = false; setTimeout(() => $('qsq').focus(), 50); });
 $('qs-close').addEventListener('click', closeQuick);
 $('qs').addEventListener('click', e => { if (e.target === $('qs')) closeQuick(); });
@@ -515,6 +515,10 @@ window.HC = {
   target: () => sel === 'temp' ? temp : places.find(x => x.id === sel),
   setUseGps: v => { useGps = v; },
   start: () => start(),
+  places: () => places,
+  pointTo: (name, lat, lng) => { temp = { id: 'temp', name, lat, lng, addr: '' }; sel = 'temp'; renderList(); if (!started) start(); },
+  saveSpot: (name, lat, lng) => { if (!HC.canAddPlace()) return false; const p = { id: Date.now().toString(36), name, lat, lng, addr: '' }; places.push(p); sel = p.id; save(); renderList(); return true; },
+  toast: (m) => toast(m),
   canAddPlace: () => true, // replaced by pro.js
   openMap: () => {}, // replaced by pro.js
   fmtD, bearing, dist, dirName, styleMap, onTick: []

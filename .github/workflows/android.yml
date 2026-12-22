@@ -28,6 +28,9 @@ jobs:
           java-version: 21
           cache: gradle
 
+      - name: Fetch offline map fonts and icons
+        run: sh scripts/fetch-map-assets.sh
+
       - name: Copy web app into the Android project
         run: |
           npm ci

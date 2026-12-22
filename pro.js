@@ -222,8 +222,10 @@ function drawMap() {
   setTimeout(() => mm.invalidateSize(), 50);
 }
 let mmMsg = '', mmFitted = false;
+HC.greatCircle = greatCircle; HC.isPro = isPro; HC.upsell = upsell;
 HC.openMap = () => {
   if (!isPro()) return upsell('The map view comes with Pro: see where a place is, with a line from you to it.');
+  if (!navigator.onLine && HC.openOfflineMap && HC.openOfflineMap()) return; // no signal: use a downloaded map
   $('minimap').hidden = false;
   mmFitted = false;
   drawMap();
@@ -243,7 +245,7 @@ $('privacy-choices').addEventListener('click', () => A.privacyOptions());
 $('testpro').addEventListener('change', e => { store.set('testpro', e.target.checked); refresh(); });
 
 // Hide the banner while any overlay is open, so it never covers buttons
-const overlays = ['sheet', 'picker', 'qs', 'settings', 'upsell', 'drive'].map($);
+const overlays = ['sheet', 'picker', 'qs', 'settings', 'upsell', 'drive', 'offsheet', 'offmap'].map($);
 new MutationObserver(() => A.cover(overlays.some(o => !o.hidden))).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
 function refresh() {

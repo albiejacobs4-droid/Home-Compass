@@ -147,6 +147,11 @@
     </div>
     <label class="lbl">Driving mode <span class="tag" data-pro>Pro</span></label>
     <button class="ghost" id="drivebtn2">Open driving mode</button>
+    <div id="offrow" hidden>
+      <label class="lbl">Offline maps <span class="tag" data-pro>Pro</span></label>
+      <p class="mute" style="margin-top:0">Download a country's map before a trip to see it with no signal.</p>
+      <button class="ghost" id="offbtn">Manage offline maps</button>
+    </div>
     <div id="privacy-row" hidden>
       <label class="lbl">Ads</label>
       <button class="ghost" id="privacy-choices">Privacy choices</button>
@@ -168,6 +173,36 @@
       <li>No ads</li><li>Unlimited places</li><li>Map view of your places</li><li>Driving mode</li><li>Speed alert</li><li>Light and night themes</li>
     </ul>
     <div class="row end"><button id="up-buy">Get Pro</button></div>
+  </div>
+</div>
+
+<!-- Offline maps list -->
+<div id="offsheet" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="off-title">
+    <div class="head"><h2 id="off-title">Offline maps</h2><button class="ghost small" id="off-close">Close</button></div>
+    <p class="mute">Download on Wi-Fi before you go. With no signal, the Map buttons open the downloaded map.</p>
+    <ul class="places offlist" id="offlist"></ul>
+    <p class="mute" id="offfree"></p>
+    <p class="mute" id="offdate"></p>
+  </div>
+</div>
+
+<!-- Offline map screen -->
+<div id="offmap" class="picker" hidden>
+  <div id="om"></div>
+  <div class="crosshair" aria-hidden="true">
+    <svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 51C20 51 38 30 38 18A18 18 0 0 0 2 18C2 30 20 51 20 51Z" fill="#ff6b4a" stroke="#0f2a2e" stroke-width="2"/><circle cx="20" cy="18" r="6" fill="#0f2a2e"/></svg>
+  </div>
+  <div class="om-top"><span class="offtag">Offline map</span> <span id="om-region"></span></div>
+  <button class="fab" id="om-me" aria-label="Go to my location">◎</button>
+  <div class="pick-bottom">
+    <div id="om-info" class="mute"></div>
+    <div id="om-addr"></div>
+    <div class="row">
+      <button class="ghost" id="om-exit">Close</button>
+      <button class="ghost" id="om-save">Save spot</button>
+      <button id="om-point">Point here</button>
+    </div>
   </div>
 </div>
 
@@ -212,5 +247,6 @@
 <script src="app.js"></script>
 <script src="ads.js"></script>
 <script src="pro.js"></script>
+<script src="offline.js"></script>
 </body>
 </html>

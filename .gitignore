@@ -1,3 +1,4 @@
 node_modules/
 www/
 *.keystore.b64
+vendor/offline/assets/

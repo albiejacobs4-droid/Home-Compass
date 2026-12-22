@@ -49,6 +49,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(OfflineMapsPlugin.class);
         super.onCreate(savedInstanceState);
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         rotation = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
