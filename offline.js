@@ -7,26 +7,27 @@ const BASE = 'https://github.com/albiejacobs4-droid/Home-Compass/releases/downlo
 const cap = window.Capacitor;
 const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
 const OM = native && cap.registerPlugin ? cap.registerPlugin('OfflineMaps') : null;
-const Http = native && cap.registerPlugin ? cap.registerPlugin('CapacitorHttp') : null;
 const CKEY = 'homecompass.mapcatalog.v1';
 const allowed = () => !OFFLINE_MAPS_NEED_PRO || HC.isPro();
 const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let catalog = null, files = [], freeBytes = 0, busy = {};
+let catalog = null, files = [], freeBytes = 0, busy = {}, problem = '';
 try { catalog = JSON.parse(localStorage.getItem(CKEY)); } catch (e) {}
+const timeout = (pr, ms, what) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(what + ' took too long')), ms))]);
+const errText = e => (e && (e.message || e.code)) || String(e);
 
 async function refreshFiles() {
   if (!OM) return;
-  try { const r = await OM.list(); files = r.files || []; freeBytes = r.freeBytes || 0; } catch (e) { files = []; }
+  try { const r = await timeout(OM.list(), 8000, 'Reading saved maps'); files = r.files || []; freeBytes = r.freeBytes || 0; problem = ''; }
+  catch (e) { files = []; problem = 'Saved maps: ' + errText(e); }
 }
+const useCatalog = c => { if (c && c.regions && (!catalog || !catalog.built || c.built >= catalog.built)) { catalog = c; try { localStorage.setItem(CKEY, JSON.stringify(c)); } catch (e) {} } };
 async function loadCatalog() {
-  if (!Http) return catalog;
-  try {
-    const r = await Http.get({ url: BASE + 'catalog.json', responseType: 'json' });
-    const c = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
-    if (c && c.regions) { catalog = c; try { localStorage.setItem(CKEY, JSON.stringify(c)); } catch (e) {} }
-  } catch (e) {}
+  // 1) the copy built into the app, so the list always shows
+  try { useCatalog(await (await fetch('maps/catalog.json')).json()); } catch (e) {}
+  // 2) the newest list from GitHub (Pages allows the app to read it)
+  try { useCatalog(await (await timeout(fetch('https://albiejacobs4-droid.github.io/Home-Compass/maps/catalog.json', { cache: 'no-store' }), 10000, 'Map list')).json()); } catch (e) {}
   return catalog;
 }
 const have = id => files.find(f => f.name === id + '.pmtiles');
@@ -40,8 +41,7 @@ async function openSheet() {
   $('settings').hidden = true;
   $('offsheet').hidden = false;
   render();
-  await refreshFiles(); render();
-  await loadCatalog(); render();
+  await Promise.all([refreshFiles().then(render), loadCatalog().then(render)]);
 }
 function render() {
   const list = $('offlist');
@@ -59,7 +59,7 @@ function render() {
       return `<li><div><div class="pname">${esc(r.name)}</div><div class="pmeta">${meta}</div>${bar}</div>${right}</li>`;
     }).join('');
   }
-  $('offfree').textContent = freeBytes ? `Free space on your phone: ${mb(freeBytes)}` : '';
+  $('offfree').textContent = problem ? 'Problem: ' + problem : freeBytes ? `Free space on your phone: ${mb(freeBytes)}` : '';
   $('offdate').textContent = catalog ? `Map data from ${catalog.built}. © OpenStreetMap contributors.` : '';
 }
 $('offlist').addEventListener('click', async e => {
@@ -70,7 +70,7 @@ $('offlist').addEventListener('click', async e => {
     if (!navigator.onLine) return HC.toast('Connect to the internet (Wi-Fi is best) to download maps.');
     busy[r.id] = { got: 0, total: r.bytes }; render();
     try { await OM.download({ url: BASE + r.file, name: r.id + '.pmtiles' }); HC.toast(`${r.name} map is ready to use offline.`); }
-    catch (err) { if (!/cancel/i.test(err.message || '')) HC.toast('The download stopped: ' + (err.message || 'try again') + '.'); }
+    catch (err) { if (!/cancel/i.test(errText(err))) { problem = 'Download: ' + errText(err); HC.toast('The download stopped: ' + errText(err)); } }
     delete busy[r.id]; await refreshFiles(); render();
   }
   if (c) { OM.cancel({ name: c.dataset.cancel + '.pmtiles' }); }

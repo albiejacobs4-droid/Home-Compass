@@ -44,3 +44,10 @@ jobs:
           gh release view maps-v1 > /dev/null 2>&1 || gh release create maps-v1 --title "Offline maps" --latest=false \
             --notes "Downloadable offline maps for Home Compass. Map data © OpenStreetMap contributors (ODbL), via Protomaps."
           gh release upload maps-v1 out/* --clobber
+
+      - name: Update the map list in the app
+        run: |
+          cp out/catalog.json maps/catalog.json
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add maps/catalog.json
+          git commit -m "Update offline map list" && git push || echo "map list unchanged"
