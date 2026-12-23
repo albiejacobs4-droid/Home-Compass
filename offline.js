@@ -43,26 +43,56 @@ async function openSheet() {
   render();
   await Promise.all([refreshFiles().then(render), loadCatalog().then(render)]);
 }
+const inAny = (u, p) => p && (u.b ? u.b.some(x => inBox(x, p)) : inBox(u.bbox, p));
+let query = '', openGroup = null;
+function row(r, label) {
+  const f = have(r.id), b = busy[r.id];
+  const right = b ? `<button class="ghost small" data-cancel="${esc(r.id)}">Cancel</button>`
+    : f ? `<div class="hbtns"><button class="small" data-open="${esc(r.id)}">Open</button><button class="ghost small danger" data-del="${esc(r.id)}">Delete</button></div>`
+    : `<button class="ghost small" data-get="${esc(r.id)}">Download</button>`;
+  const meta = b ? `Downloading ${b.total ? Math.round(b.got / b.total * 100) + '%' : mb(b.got)}`
+    : f ? `Downloaded · ${mb(f.bytes)}` : mb(r.bytes);
+  const bar = b && b.total ? `<div class="bar"><i style="width:${(b.got / b.total * 100).toFixed(1)}%"></i></div>` : '';
+  return `<li><div><div class="pname">${esc(label || r.name)}</div><div class="pmeta">${meta}</div>${bar}</div>${right}</li>`;
+}
+const full = r => r.parent ? r.name + ', ' + r.parent : r.name;
+function groupRow(name, parts) {
+  const open = openGroup === name, got = parts.filter(r => have(r.id)).length;
+  const meta = `In ${parts.length} parts, download the ones you need${got ? ` · ${got} downloaded` : ''}`;
+  return `<li class="grp" data-grp="${esc(name)}"><div><div class="pname">${esc(name)}</div><div class="pmeta">${meta}</div></div><span class="chev">${open ? '▾' : '▸'}</span></li>`
+    + (open ? parts.map(r => row(r)).join('') : '');
+}
 function render() {
   const list = $('offlist');
   if (!catalog) {
     list.innerHTML = `<li class="mute">${navigator.onLine ? 'Loading the list of maps…' : 'Connect to the internet once to see the maps you can download.'}</li>`;
   } else {
-    list.innerHTML = catalog.regions.map(r => {
-      const f = have(r.id), b = busy[r.id];
-      const right = b ? `<button class="ghost small" data-cancel="${esc(r.id)}">Cancel</button>`
-        : f ? `<div class="hbtns"><button class="small" data-open="${esc(r.id)}">Open</button><button class="ghost small danger" data-del="${esc(r.id)}">Delete</button></div>`
-        : `<button class="ghost small" data-get="${esc(r.id)}">Download</button>`;
-      const meta = b ? `Downloading ${b.total ? Math.round(b.got / b.total * 100) + '%' : mb(b.got)}`
-        : f ? `Downloaded · ${mb(f.bytes)}` : mb(r.bytes);
-      const bar = b && b.total ? `<div class="bar"><i style="width:${(b.got / b.total * 100).toFixed(1)}%"></i></div>` : '';
-      return `<li><div><div class="pname">${esc(r.name)}</div><div class="pmeta">${meta}</div>${bar}</div>${right}</li>`;
-    }).join('');
+    const all = catalog.regions, html = [];
+    const q = query.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (q) {
+      const hits = all.filter(r => norm(full(r)).includes(q) || (r.cc && r.cc.toLowerCase() === q));
+      html.push(hits.length ? hits.slice(0, 60).map(r => row(r, full(r))).join('') : `<li class="mute">No map called "${esc(query)}". Try the country's name in English.</li>`);
+    } else {
+      const mine = all.filter(r => have(r.id) || busy[r.id]);
+      if (mine.length) html.push('<li class="sec">On your phone</li>', ...mine.map(r => row(r, full(r))));
+      const where = [HC.me, HC.target && HC.target()].filter(Boolean);
+      const near = all.filter(r => !have(r.id) && !busy[r.id] && where.some(p => inAny(r, p)));
+      if (near.length) html.push('<li class="sec">Near you</li>', ...near.slice(0, 6).map(r => row(r, full(r))));
+      html.push('<li class="sec">All countries</li>');
+      const groups = new Map();
+      for (const r of all) { const k = r.parent || r.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      for (const [name, rs] of [...groups].sort((x, y) => x[0].localeCompare(y[0]))) html.push(rs[0].parent ? groupRow(name, rs) : row(rs[0]));
+    }
+    list.innerHTML = html.join('');
   }
   $('offfree').textContent = problem ? 'Problem: ' + problem : freeBytes ? `Free space on your phone: ${mb(freeBytes)}` : '';
-  $('offdate').textContent = catalog ? `Map data from ${catalog.built}. © OpenStreetMap contributors.` : '';
+  $('offdate').textContent = catalog ? `${catalog.regions.length} maps. Map data from ${catalog.built}. © OpenStreetMap contributors.` : '';
 }
+$('offq').addEventListener('input', e => { query = e.target.value; render(); });
 $('offlist').addEventListener('click', async e => {
+  const grp = e.target.closest('[data-grp]');
+  if (grp) { openGroup = openGroup === grp.dataset.grp ? null : grp.dataset.grp; render(); return; }
   const g = e.target.closest('[data-get]'), d = e.target.closest('[data-del]'), o = e.target.closest('[data-open]'), c = e.target.closest('[data-cancel]');
   if (g) {
     const r = regionInfo(g.dataset.get);
@@ -121,7 +151,7 @@ function pickRegion(prefer) {
   const ids = files.map(f => f.name.replace('.pmtiles', ''));
   if (prefer && ids.includes(prefer)) return prefer;
   const at = HC.me || HC.target();
-  return ids.find(id => inBox(regionInfo(id).bbox, at)) || ids[0] || null;
+  return ids.find(id => inAny(regionInfo(id), at)) || ids[0] || null;
 }
 // Called by the Map buttons when there's no signal. Returns false if no map is downloaded.
 HC.openOfflineMap = (prefer) => {
@@ -145,9 +175,9 @@ async function openMap(prefer) {
   if (!window.maplibregl) return HC.toast('The offline map could not start on this phone.');
   $('offmap').hidden = false;
   const name = id + '.pmtiles', info = regionInfo(id);
-  $('om-region').textContent = info.name;
-  const at = HC.me && inBox(info.bbox, HC.me) ? HC.me : null;
-  const center = at ? [at.lng, at.lat] : info.bbox ? [(info.bbox[0] + info.bbox[2]) / 2, (info.bbox[1] + info.bbox[3]) / 2] : [0, 0];
+  $('om-region').textContent = full(info);
+  const at = HC.me && inAny(info, HC.me) ? HC.me : null;
+  const center = at ? [at.lng, at.lat] : info.c ? info.c : info.bbox ? [(info.bbox[0] + info.bbox[2]) / 2, (info.bbox[1] + info.bbox[3]) / 2] : [0, 0];
   if (!map || mapRegion !== id) {
     if (map) map.remove();
     map = new maplibregl.Map({ container: 'om', style: style(name), center, zoom: at ? 13 : 5, maxZoom: 18, attributionControl: { compact: true } });

@@ -26,14 +26,15 @@ function boxes(ps) {
 fs.mkdirSync(path.join(outdir, 'regions'), { recursive: true });
 const write = (id, ps) => fs.writeFileSync(path.join(outdir, 'regions', id + '.geojson'), JSON.stringify({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: ps } }));
 
+const RENAME = { 'Russian Federation': 'Russia', 'Lao PDR': 'Laos', 'Republic of Korea': 'South Korea', 'Dem. Rep. Korea': 'North Korea', 'Republic of Cabo Verde': 'Cabo Verde', 'Heard I. and McDonald Islands': 'Heard Island and McDonald Islands', 'Cyprus U.N. Buffer Zone': 'Cyprus UN Buffer Zone' };
 const a0 = read(a0f).features, a1 = read(a1f).features;
 const used = new Set(), uniq = s => { let id = s, n = 2; while (used.has(id)) id = s + '-' + n++; used.add(id); return id; };
 const countries = [];
 for (const f of a0) {
   const p = f.properties, ps = polys(f.geometry);
   if (!ps.length) continue;
-  const name = p.NAME_EN || p.NAME || p.ADMIN;
-  const id = uniq(slug(name));
+  const name = RENAME[p.NAME_LONG] || p.NAME_LONG || p.NAME_EN || p.ADMIN; // plain English name, e.g. "China"
+  const id = uniq(slug(p.NAME_EN || name));
   const { b, area } = boxes(ps);
   write(id, ps);
   // States or provinces, used only if the country's map turns out big.
