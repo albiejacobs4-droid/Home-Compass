@@ -1,50 +1,100 @@
 name: Build offline maps
 
 # Run this by hand (Actions tab, Build offline maps, Run workflow) to refresh the downloadable maps.
+# It cuts a map for every country in the world from the Protomaps daily build (OpenStreetMap data, ODbL),
+# splits big countries into states or provinces, and puts them all on the maps-v1 release.
 on:
   workflow_dispatch:
     inputs:
       maxzoom:
         description: Most detailed zoom level (13 shows streets in towns, 14 is more detailed but about twice the size)
         default: "13"
+      split_mb:
+        description: Countries whose map is bigger than this many MB are split into states or provinces
+        default: "1000"
 
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  NE: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson
+
 jobs:
-  maps:
+  start:
     runs-on: ubuntu-latest
+    outputs:
+      src: ${{ steps.src.outputs.src }}
+    steps:
+      - name: Find the newest Protomaps build
+        id: src
+        run: |
+          for i in 0 1 2 3 4 5 6 7 8 9; do
+            d=$(date -u -d "-$i day" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then
+              echo "src=https://build.protomaps.com/$d.pmtiles" >> "$GITHUB_OUTPUT"; echo "using $d"; break
+            fi
+          done
+      - name: Make sure the maps release exists
+        run: |
+          gh release view maps-v1 -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create maps-v1 -R "$GITHUB_REPOSITORY" --title "Offline maps" --latest=false \
+            --notes "Downloadable offline maps for Home Compass. Map data © OpenStreetMap contributors (ODbL), via Protomaps. Borders from Natural Earth."
+
+  cut:
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
-      GH_TOKEN: ${{ github.token }}
+      SRC: ${{ needs.start.outputs.src }}
       MAXZOOM: ${{ inputs.maxzoom }}
+      SPLIT_MB: ${{ inputs.split_mb }}
     steps:
       - uses: actions/checkout@v4
-
       - name: Install the pmtiles tool
         run: |
           gh release download -R protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' -O pmtiles.tgz
           tar xzf pmtiles.tgz pmtiles
           sudo mv pmtiles /usr/local/bin/
-          pmtiles version || true
-
-      - name: Find the newest Protomaps build
+      - name: Plan the maps from country borders
         run: |
-          for i in 0 1 2 3 4 5 6 7 8 9; do
-            d=$(date -u -d "-$i day" +%Y%m%d)
-            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then
-              echo "SRC=https://build.protomaps.com/$d.pmtiles" >> "$GITHUB_ENV"; echo "using $d"; break
-            fi
-          done
+          curl -sfL -o a0.geojson "$NE/ne_10m_admin_0_countries.geojson"
+          curl -sfL -o a1.geojson "$NE/ne_10m_admin_1_states_provinces.geojson"
+          node scripts/maps-plan.js a0.geojson a1.geojson plan
+      - name: Cut and upload this share of the world
+        run: node scripts/maps-extract.js plan ${{ matrix.job }} 16
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalog-${{ matrix.job }}
+          path: out/catalog-*.json
+          if-no-files-found: ignore
 
-      - name: Cut out the regions
-        run: node scripts/maps-extract.js
-
-      - name: Publish to the maps release
+  finish:
+    needs: [start, cut]
+    if: always() && needs.start.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - name: Join the map list
+        run: node scripts/maps-merge.js parts "${{ needs.start.outputs.src }}" "${{ inputs.maxzoom }}"
+      - name: Publish the map list and remove maps no longer in it
         run: |
-          gh release view maps-v1 > /dev/null 2>&1 || gh release create maps-v1 --title "Offline maps" --latest=false \
-            --notes "Downloadable offline maps for Home Compass. Map data © OpenStreetMap contributors (ODbL), via Protomaps."
-          gh release upload maps-v1 out/* --clobber
-
+          gh release upload maps-v1 out/catalog.json --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/maps-v1" --jq '.id' > rid
+          for page in 1 2 3 4 5 6 7 8 9 10; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/$(cat rid)/assets?per_page=100&page=$page" --jq '.[] | "\(.id) \(.name)"'
+          done > assets.txt
+          echo "$(wc -l < assets.txt) files on the release"
+          while read -r id name; do
+            grep -qxF "$name" out/keep.txt || { echo "removing $name"; gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; }
+          done < assets.txt
       - name: Update the map list in the app
         run: |
           cp out/catalog.json maps/catalog.json
