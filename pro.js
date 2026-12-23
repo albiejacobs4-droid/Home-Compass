@@ -136,7 +136,7 @@ setInterval(checkAlert, 1000);
 
 // ---------- driving mode
 let wake = null;
-const KeepAwake = A.native && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('KeepAwake') : null;
+const KeepAwake = A.native ? ((window.Capacitor.Plugins && window.Capacitor.Plugins.KeepAwake) || (window.Capacitor.registerPlugin && window.Capacitor.registerPlugin('KeepAwake')) || null) : null;
 async function stayAwake(on) {
   try {
     if (KeepAwake) { on ? await KeepAwake.keepAwake() : await KeepAwake.allowSleep(); return; }

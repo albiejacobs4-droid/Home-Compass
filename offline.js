@@ -6,7 +6,7 @@ const OFFLINE_MAPS_NEED_PRO = true; // set to false to give offline maps to ever
 const BASE = 'https://github.com/albiejacobs4-droid/Home-Compass/releases/download/maps-v1/';
 const cap = window.Capacitor;
 const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
-const OM = native && cap.registerPlugin ? cap.registerPlugin('OfflineMaps') : null;
+const OM = native ? ((cap.Plugins && cap.Plugins.OfflineMaps) || (cap.registerPlugin && cap.registerPlugin('OfflineMaps')) || null) : null;
 const CKEY = 'homecompass.mapcatalog.v1';
 const allowed = () => !OFFLINE_MAPS_NEED_PRO || HC.isPro();
 const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
@@ -98,6 +98,7 @@ $('offlist').addEventListener('click', async e => {
     const r = regionInfo(g.dataset.get);
     if (freeBytes && r.bytes > freeBytes - 200e6) return HC.toast('Not enough free space on your phone for this map.');
     if (!navigator.onLine) return HC.toast('Connect to the internet (Wi-Fi is best) to download maps.');
+    if (!OM) return HC.toast('Offline maps need the newest app version.');
     busy[r.id] = { got: 0, total: r.bytes }; render();
     try { await OM.download({ url: BASE + r.file, name: r.id + '.pmtiles' }); HC.toast(`${r.name} map is ready to use offline.`); }
     catch (err) { if (!/cancel/i.test(errText(err))) { problem = 'Download: ' + errText(err); HC.toast('The download stopped: ' + errText(err)); } }
