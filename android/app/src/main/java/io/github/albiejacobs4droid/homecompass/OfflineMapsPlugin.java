@@ -135,8 +135,10 @@ public class OfflineMapsPlugin extends Plugin {
     @PluginMethod
     public void read(PluginCall call) {
         final String name = call.getString("name");
-        final long offset = call.getLong("offset", 0L);
-        final int length = call.getInt("length", 0);
+        // Capacitor's getLong/getInt ignore numbers of the other size, so read them as plain numbers.
+        final Object o = call.getData().opt("offset"), l = call.getData().opt("length");
+        final long offset = o instanceof Number ? ((Number) o).longValue() : 0L;
+        final int length = l instanceof Number ? ((Number) l).intValue() : 0;
         if (!safeName(name) || length <= 0 || length > 64 * 1024 * 1024) { call.reject("Bad read"); return; }
         pool.execute(() -> {
             try {
@@ -146,7 +148,8 @@ public class OfflineMapsPlugin extends Plugin {
                     RandomAccessFile f = open.get(name);
                     if (f == null) { f = new RandomAccessFile(new File(dir(), name), "r"); open.put(name, f); }
                     f.seek(offset);
-                    n = f.read(buf, 0, length);
+                    n = 0;
+                    while (n < length) { int k = f.read(buf, n, length - n); if (k < 0) break; n += k; }
                 }
                 if (n < 0) n = 0;
                 JSObject r = new JSObject();
