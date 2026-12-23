@@ -127,7 +127,7 @@ button{white-space:nowrap}
 section .head{flex-wrap:wrap}
 h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
 .fabtext{position:absolute;right:14px;bottom:262px;z-index:600;min-height:44px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
-#map .leaflet-bottom{bottom:150px}.leaflet-control-attribution{font-size:11px;max-width:70vw}
+#map .leaflet-top.leaflet-right{top:calc(env(safe-area-inset-top) + 84px)}.leaflet-control-attribution{font-size:10px;max-width:70vw;opacity:.8}
 .posline{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0;background:var(--card);border-radius:14px;padding:6px 6px 6px 14px}
 .poscopy{all:unset;cursor:pointer;display:flex;flex-direction:column;min-height:44px;justify-content:center;font-variant-numeric:tabular-nums;font-weight:700;font-size:15px}
 .poscopy:focus-visible{outline:3px solid var(--gold)}

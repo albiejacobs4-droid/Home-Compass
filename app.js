@@ -103,6 +103,34 @@ async function search(q, near, everywhere) {
     return (await r.json()).map(f => { const parts = f.display_name.split(', '); return { title: parts[0], sub: parts.slice(1).join(', '), lat: +f.lat, lng: +f.lon }; });
   }
 }
+// Height above sea level from free open terrain data (AWS Terrain Tiles, Terrarium format, about 30 m detail).
+const elevTiles = new Map();
+function elevation(c) {
+  const z = 12, n = 2 ** z, lat = c.lat * Math.PI / 180;
+  const fx = (c.lng + 180) / 360 * n, fy = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
+  const x = Math.floor(fx), y = Math.floor(fy), key = x + '/' + y;
+  if (!elevTiles.has(key)) elevTiles.set(key, new Promise((ok, bad) => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); ok(g); };
+    img.onerror = () => { elevTiles.delete(key); bad(new Error('no elevation')); };
+    img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+  }));
+  return elevTiles.get(key).then(g => {
+    const d = g.getImageData(Math.min(255, Math.floor((fx - x) * 256)), Math.min(255, Math.floor((fy - y) * 256)), 1, 1).data;
+    return Math.round(d[0] * 256 + d[1] + d[2] / 256 - 32768);
+  });
+}
+const fmtAlt = m => units === 'imperial' ? Math.round(m * 3.28084).toLocaleString() + ' ft' : Math.round(m).toLocaleString() + ' m';
+// Fill in the height of saved places that don't have one yet (needs internet once).
+const altAsked = new Set();
+function fillAltitudes() {
+  if (!navigator.onLine) return;
+  for (const p of [...places, ...(temp ? [temp] : [])]) {
+    if (p.alt != null || altAsked.has(p)) continue;
+    altAsked.add(p);
+    elevation(p).then(a => { p.alt = a; if (p !== temp) save(); renderList(); }).catch(() => altAsked.delete(p));
+  }
+}
 async function reverse(c) {
   try {
     const r = await fetch(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&limit=1`);
@@ -200,15 +228,16 @@ function readout() {
 function renderList() {
   if (!sel || (sel !== 'temp' && !places.some(x => x.id === sel))) sel = places[0]?.id || (temp ? 'temp' : null);
   const tmp = temp ? `<li class="temp ${sel === 'temp' ? 'on' : ''}"><span class="dot" style="background:#fff"></span>
-      <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}</div></button>
+      <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}${temp.alt != null ? ` · altitude ${fmtAlt(temp.alt)}` : ''}</div></button>
       <div class="hbtns"><button class="ghost small" data-map="temp" aria-label="Show on a map">Map</button><button class="small" data-savetemp>Save</button><button class="ghost small" data-cleartemp aria-label="Remove search result">✕</button></div></li>` : '';
   $('list').innerHTML = tmp + ((places.length || temp) ? places.map((p, i) => {
-    const meta = me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`);
+    const meta = (me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`)) + (p.alt != null ? ` · altitude ${fmtAlt(p.alt)}` : '');
     return `<li class="${p.id === sel ? 'on' : ''}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
       <button class="pick" data-pick="${p.id}" aria-label="Point to ${esc(p.name)}"><div class="pname">${esc(p.name)}</div><div class="pmeta">${meta}</div></button>
       <div class="hbtns"><button class="ghost small" data-map="${p.id}" aria-label="Show ${esc(p.name)} on a map">Map</button><button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div></li>`;
   }).join('') : '<li class="empty"><span>No places yet. Tap <b>+ Add place</b> or <b>Add on map</b> to save your Home.</span></li>');
   drawRose();
+  fillAltitudes();
 }
 $('list').addEventListener('click', e => {
   const pk = e.target.closest('[data-pick]'), ed = e.target.closest('[data-edit]');
@@ -235,7 +264,7 @@ $('qs-close').addEventListener('click', closeQuick);
 $('qs').addEventListener('click', e => { if (e.target === $('qs')) closeQuick(); });
 
 // ---------- add / edit sheet
-let editing = null, draft = null, fromTemp = false;
+let editing = null, draft = null, fromTemp = false, pickAlt = null;
 $('chips').innerHTML = QUICK.map(n => `<button type="button" class="ghost" data-n="${n}" aria-pressed="false">${n}</button>`).join('');
 const syncChips = () => $('chips').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.n === $('pname').value.trim())));
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; $('pname').value = b.dataset.n; syncChips(); check(); });
@@ -274,7 +303,7 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSh
 $('savebtn').addEventListener('click', () => {
   if (!draft) return;
   const name = $('pname').value.trim() || 'Place';
-  if (editing) Object.assign(editing, { name, ...draft });
+  if (editing) { if (editing.lat !== draft.lat || editing.lng !== draft.lng) delete editing.alt; Object.assign(editing, { name, ...draft }); }
   else { const p = { id: Date.now().toString(36), name, ...draft }; places.push(p); sel = p.id; if (fromTemp) temp = null; }
   save(); renderList(); closeSheet();
   toast(`Saved ${name}`);
@@ -341,12 +370,14 @@ function openPicker(mode) {
   $('picker').hidden = false; $('toast').hidden = true;
   const start = (pickMode === 'quick' ? null : draft) || me;
   if (!map) {
-    map = L.map('map', { zoomControl: false, attributionControl: true }).setView(start ? [start.lat, start.lng] : [20, 10], start ? 17 : 2);
+    map = L.map('map', { zoomControl: false, attributionControl: false }).setView(start ? [start.lat, start.lng] : [20, 10], start ? 17 : 2);
+    L.control.attribution({ position: 'topright', prefix: false }).addTo(map); // map credits go at the top, under the search, away from the pin
     styleMap(map);
     map.on('moveend', () => {
       clearTimeout(revTimer);
-      $('pick-addr').textContent = '…';
+      $('pick-addr').textContent = '…'; $('pick-alt').textContent = ''; pickAlt = null;
       const c = map.getCenter(), my = ++revSeq;
+      if (navigator.onLine) elevation({ lat: c.lat, lng: c.lng }).then(a => { if (my === revSeq) { pickAlt = a; $('pick-alt').textContent = 'Altitude ' + fmtAlt(a); } }).catch(() => {});
       revTimer = setTimeout(() => reverse({ lat: c.lat, lng: c.lng }).then(a => { if (my === revSeq) $('pick-addr').textContent = a; }), 500);
     });
   } else if (start) map.setView([start.lat, start.lng], 17);
@@ -364,7 +395,7 @@ $('pick-ok').addEventListener('click', () => {
   if (pickMode === 'quick') {
     // Point to this spot without saving it
     const name = addr && !/^-?\d/.test(addr) ? addr.split(',')[0] : 'Map pin';
-    temp = { id: 'temp', name, lat: c.lat, lng: c.lng, addr };
+    temp = { id: 'temp', name, lat: c.lat, lng: c.lng, addr, ...(pickAlt != null ? { alt: pickAlt } : {}) };
     sel = 'temp'; renderList(); if (!started) start();
     $('picker').hidden = true; mapSearch.clear(); closeQuick();
     scrollTo({ top: 0, behavior: 'smooth' });
@@ -410,7 +441,8 @@ $('markbtn').addEventListener('click', () => {
   toast('Finding you…');
   locateOnce(c => {
     const d = new Date(), name = 'Spot ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    const p = { id: Date.now().toString(36), name, lat: c.lat, lng: c.lng, addr: '' };
+    const ga = lastCoords && lastCoords.altitude;
+    const p = { id: Date.now().toString(36), name, lat: c.lat, lng: c.lng, addr: '', ...(ga != null && !isNaN(ga) && !navigator.onLine ? { alt: Math.round(ga) } : {}) };
     places.push(p); sel = p.id; save(); renderList();
     toast(`Saved ${name}. Tap Edit to rename it.`);
     if (navigator.onLine) reverse(c).then(a => { if (!/^-?\d/.test(a)) { p.addr = a; save(); } });
