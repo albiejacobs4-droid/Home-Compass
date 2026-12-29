@@ -1,6 +1,6 @@
 // Keeps the app working offline (the compass itself needs no internet).
-const CACHE = 'homecompass-v21';
-const FILES = ['./', 'index.html', 'app.js', 'ads.js', 'pro.js', 'offline.js', 'app.css', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'icons/icon-192.png', 'privacy.html'];
+const CACHE = 'homecompass-v22';
+const FILES = ['./', 'index.html', 'app.js', 'ads.js', 'pro.js', 'offline.js', 'sensor.js', 'app.css', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'icons/icon-192.png', 'privacy.html'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

@@ -27,7 +27,10 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private final float[] rot = new float[9], orient = new float[3];
     private volatile float declination = 0f;
     private int accuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH;
-    private long lastSent = 0, lastDecl = 0;
+    private long lastSent = 0, lastDecl = 0, lastMag = 0;
+    private volatile float expectedField = 0f; // Earth's field strength here, in microtesla
+    private final float[] magRaw = new float[3];
+    private boolean infoSent = false;
 
     /** Corrects magnetic north to true north using the phone's last known location. */
     private void updateDeclination() {
@@ -41,6 +44,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             if (best != null) {
                 GeomagneticField f = new GeomagneticField((float) best.getLatitude(), (float) best.getLongitude(), (float) best.getAltitude(), System.currentTimeMillis());
                 declination = f.getDeclination();
+                expectedField = f.getFieldStrength() / 1000f;
             }
         } catch (SecurityException ignored) {
             // location not allowed yet; use magnetic north for now
@@ -86,7 +90,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             System.arraycopy(e.values, 0, gravity, 0, 3); haveGravity = true;
             return;
         } else if (type == Sensor.TYPE_MAGNETIC_FIELD) {
-            if (magnet == null) return; // only used for accuracy
+            sendMagnet(e);
+            if (magnet == null) return; // otherwise only used for accuracy and the sensor details screen
             System.arraycopy(e.values, 0, geomag, 0, 3); haveGeomag = true;
             if (!haveGravity || !SensorManager.getRotationMatrix(rot, null, gravity, geomag)) return;
         } else return;
@@ -106,5 +111,36 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     @Override
     public void onAccuracyChanged(Sensor sensor, int acc) {
         if (sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) accuracy = acc;
+    }
+
+    private static String q(String s) {
+        return s == null ? "''" : "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    }
+
+    /** Sends the magnetometer's readings and details to the compass sensor screen, about 4 times a second. */
+    private void sendMagnet(SensorEvent e) {
+        System.arraycopy(e.values, 0, magRaw, 0, 3);
+        long now = SystemClock.uptimeMillis();
+        if (now - lastMag < 250) return;
+        lastMag = now;
+        StringBuilder js = new StringBuilder();
+        if (!infoSent) {
+            infoSent = true;
+            Sensor m = e.sensor;
+            js.append("window.__nativeSensorInfo&&window.__nativeSensorInfo({name:").append(q(m.getName()))
+              .append(",vendor:").append(q(m.getVendor()))
+              .append(",version:").append(m.getVersion())
+              .append(",range:").append(m.getMaximumRange())
+              .append(",resolution:").append(m.getResolution())
+              .append(",power:").append(m.getPower())
+              .append(",rate:").append(m.getMinDelay() > 0 ? Math.round(1e6f / m.getMinDelay()) : 0)
+              .append(",fusion:").append(q(rotation != null ? rotation.getName() : "accelerometer + magnetometer"))
+              .append(",uncal:").append(sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED) != null)
+              .append("});");
+        }
+        js.append(String.format(java.util.Locale.US, "window.__nativeMag&&window.__nativeMag(%.2f,%.2f,%.2f,%d,%.2f)",
+            magRaw[0], magRaw[1], magRaw[2], accuracy, expectedField));
+        final String code = js.toString();
+        runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(code, null));
     }
 }

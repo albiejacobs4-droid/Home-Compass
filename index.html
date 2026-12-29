@@ -147,6 +147,9 @@
     </div>
     <label class="lbl">Driving mode <span class="tag" data-pro>Pro</span></label>
     <button class="ghost" id="drivebtn2">Open driving mode</button>
+    <label class="lbl">Compass sensor</label>
+    <p class="mute" style="margin-top:0">See your phone's compass hardware and how well it's calibrated.</p>
+    <button class="ghost" id="magbtn">Check compass sensor</button>
     <div id="offrow" hidden>
       <label class="lbl">Offline maps <span class="tag" data-pro>Pro</span></label>
       <p class="mute" style="margin-top:0">Download a country's map before a trip to see it with no signal.</p>
@@ -185,6 +188,15 @@
     <ul class="places offlist" id="offlist"></ul>
     <p class="mute" id="offfree"></p>
     <p class="mute" id="offdate"></p>
+  </div>
+</div>
+
+<div id="magsheet" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="mag-title">
+    <div class="head"><h2 id="mag-title">Compass sensor</h2><button class="ghost small" id="mag-close">Close</button></div>
+    <div class="magcal"><div class="magbars" id="magbars"><i></i><i></i><i></i></div><div><div class="pname" id="maglevel">Waiting for the sensor…</div><div class="pmeta" id="maghint"></div></div></div>
+    <dl class="magdl" id="magdl"></dl>
+    <p class="mute" id="magnote"></p>
   </div>
 </div>
 
@@ -250,5 +262,6 @@
 <script src="ads.js"></script>
 <script src="pro.js"></script>
 <script src="offline.js"></script>
+<script src="sensor.js"></script>
 </body>
 </html>

@@ -148,3 +148,14 @@ h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
 .offlist li.sec{display:block;background:none;padding:10px 4px 2px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.7}
 .offlist li.grp{cursor:pointer}
 .offlist .chev{font-size:20px;opacity:.6;padding:0 6px}
+
+.magcal{display:flex;gap:16px;align-items:center;background:var(--card,rgba(127,127,127,.1));border-radius:16px;padding:14px;margin:6px 0 12px}
+.magbars{display:flex;gap:5px;align-items:flex-end;height:44px}
+.magbars i{display:block;width:12px;border-radius:4px;background:rgba(127,127,127,.3)}
+.magbars i:nth-child(1){height:16px}.magbars i:nth-child(2){height:30px}.magbars i:nth-child(3){height:44px}
+.magbars[data-l="1"] i:nth-child(-n+1){background:#e5533d}
+.magbars[data-l="2"] i:nth-child(-n+2){background:#e0a526}
+.magbars[data-l="3"] i{background:#2f9e6a}
+.magdl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 8px;font-size:15px}
+.magdl dt{opacity:.7}.magdl dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#status.tap{text-decoration:underline;cursor:pointer}

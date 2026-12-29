@@ -509,7 +509,7 @@ function showSource() {
 window.__nativeHeading = (h, acc) => {
   if (!nativeCompass) { nativeCompass = true; removeEventListener('deviceorientationabsolute', onAbs, true); }
   setHeading(h, true);
-  const warn = acc <= 1 ? 'Compass needs calibrating: wave your phone in a figure of eight.' : '';
+  const warn = acc <= 1 ? 'Compass needs calibrating: wave your phone in a figure of eight. Tap for details.' : '';
   if (!gpsActive && $('status').textContent !== warn) $('status').textContent = warn;
 };
 function setHeading(h, raw, src) {
