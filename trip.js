@@ -13,9 +13,65 @@ const routeColor = '#2f7cf6';
 function length(pts) { let d = 0; for (let i = 1; i < pts.length; i++) d += HC.dist({ lat: pts[i - 1][0], lng: pts[i - 1][1] }, { lat: pts[i][0], lng: pts[i][1] }); return d; } // km
 function fmtTime(ms) { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
 
+// ---------- starting point: altitude and air pressure, so the barometer can measure height during the trip
+const cap = window.Capacitor, Http = cap && cap.Plugins && cap.Plugins.CapacitorHttp;
+// Sea-level air pressure from the Norwegian Meteorological Institute (free, open data, CC BY 4.0).
+async function weatherPressure(c) {
+  const url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}`;
+  let j;
+  if (Http) { const r = await Http.get({ url, headers: { 'User-Agent': 'HomeCompass/1.0 github.com/albiejacobs4-droid/Home-Compass' } }); j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
+  else j = await (await fetch(url)).json();
+  const now = Date.now(), ts = j.properties.timeseries;
+  const best = ts.reduce((a, b) => Math.abs(Date.parse(b.time) - now) < Math.abs(Date.parse(a.time) - now) ? b : a);
+  return best.data.instant.details.air_pressure_at_sea_level;
+}
+let weatherAt = 0;
+async function refreshWeather(first) {
+  if (!trip || !trip.base || !navigator.onLine || !HC.me) return;
+  if (!first && Date.now() - weatherAt < 15 * 60000) return;
+  weatherAt = Date.now();
+  try {
+    const slp = await weatherPressure(HC.me);
+    if (!trip || !trip.base) return;
+    if (trip.base.slp0 == null) trip.base.slp0 = slp;
+    trip.base.slp = slp; save();
+  } catch (e) { weatherAt = Date.now() - 10 * 60000; } // try again in 5 minutes
+}
+async function fillBase() {
+  const b = trip && trip.base;
+  if (!b || b.ready || !HC.me) return;
+  b.lat = HC.me.lat; b.lng = HC.me.lng;
+  if (b.p0 == null && HC.pressure) b.p0 = HC.pressure;
+  if (b.alt == null) {
+    try { if (navigator.onLine) { b.alt = await HC.elevation(HC.me); b.altFrom = 'terrain data'; } } catch (e) {}
+    if (b.alt == null && HC.gpsAlt != null) { b.alt = Math.round(HC.gpsAlt); b.altFrom = 'GPS'; }
+  }
+  if (b.alt != null && (b.p0 != null || !hasBaro())) b.ready = true;
+  save(); refreshWeather(true);
+}
+const hasBaro = () => HC.pressure != null;
+// Height from the barometer: start altitude plus the change in air pressure since the start,
+// with the weather's own pressure change (from the forecast) taken out.
+function baroAlt(p) {
+  const b = trip && trip.base;
+  if (!b || b.alt == null || b.p0 == null || p == null) return null;
+  const drift = b.slp && b.slp0 ? b.slp / b.slp0 : 1;
+  return b.alt + 44330.8 * (1 - Math.pow(p / (b.p0 * drift), 0.190263));
+}
+function altNow() {
+  const a = baroAlt(HC.pressure);
+  if (a != null) return { m: a, from: 'barometer' };
+  if (HC.gpsAlt != null) return { m: HC.gpsAlt, from: 'GPS' };
+  return null;
+}
+HC.onPressure && HC.onPressure.push(() => { if (trip && trip.base && !trip.base.ready) fillBase(); });
+
 function startTrip(t) {
   if (!HC.isPro || !HC.isPro()) return;
-  trip = { target: { name: t.name, lat: t.lat, lng: t.lng }, start: Date.now(), pts: [], active: true };
+  trip = { target: { name: t.name, lat: t.lat, lng: t.lng }, start: Date.now(), pts: [], active: true, base: { t: Date.now() } };
+  fillBase();
+  // Calibrate at the start of the journey: the compass needs a figure-of-eight if it isn't at 3 of 3
+  if (HC.magAcc != null && HC.magAcc < 3 && HC.openSensor) setTimeout(() => HC.openSensor(), 800);
   if (HC.me) trip.pts.push([+HC.me.lat.toFixed(6), +HC.me.lng.toFixed(6), Date.now()]);
   save(); $('trip-end').textContent = 'End trip'; show(true);
   HC.toast('Recording your route to ' + t.name + '.');
@@ -25,7 +81,10 @@ HC.onPointHere = startTrip;
 HC.onFix.push((c, ts) => {
   if (!trip || !trip.active) return;
   if (c.accuracy && c.accuracy > 50) return; // too rough to draw
-  const p = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), ts || Date.now()], last = trip.pts[trip.pts.length - 1];
+  if (trip.base && !trip.base.ready) fillBase();
+  refreshWeather(false);
+  const an = altNow();
+  const p = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), ts || Date.now(), an ? Math.round(an.m) : null], last = trip.pts[trip.pts.length - 1];
   if (last && HC.dist({ lat: last[0], lng: last[1] }, { lat: p[0], lng: p[1] }) * 1000 < Math.max(10, (c.accuracy || 0) / 2)) return;
   trip.pts.push(p);
   if (trip.pts.length > MAX_PTS) trip.pts = trip.pts.filter((_, i) => i % 2 === 0); // keep long trips light
@@ -43,7 +102,16 @@ function stats() {
   const left = HC.me ? HC.dist(HC.me, trip.target) : null;
   const sp = imp() ? Math.round(avg * 0.621371) + ' mph' : Math.round(avg) + ' km/h';
   const cells = [[HC.fmtD(km), 'travelled'], [fmtTime(ms), 'time'], [sp, 'average'], [trip.arrived ? 'Arrived' : left != null ? HC.fmtD(left) : '–', trip.arrived ? '' : 'to go']];
+  const an = trip.active ? altNow() : null, b = trip.base || {};
+  const alts = trip.pts.map(p => p[3]).filter(a => a != null);
+  let climb = 0, ref = alts[0]; for (const a of alts) { if (a - ref > 3) { climb += a - ref; ref = a; } else if (a < ref) ref = a; } // ignore small wobbles
+  const fa = m => m == null ? '–' : HC.fmtAlt(m);
+  cells.push([fa(an ? an.m : alts[alts.length - 1]), 'altitude' + (an ? ' (' + an.from + ')' : '')], [fa(b.alt), 'at start'], [fa(alts.length > 1 ? climb : null), 'climbed'],
+    [b.p0 ? b.p0.toFixed(0) + ' hPa' : '–', b.p0 ? 'start pressure' : 'no barometer']);
   $('trip-stats').innerHTML = cells.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  const notes = [];
+  if (b.p0) notes.push(b.slp0 ? `Barometer set at the start (${b.alt != null ? HC.fmtAlt(b.alt) + ' from ' + b.altFrom : 'altitude pending'}), corrected for weather pressure changes from met.no.` : 'Barometer set at the start. Weather correction needs internet, so long trips may drift a little.');
+  $('trip-baro').textContent = notes.join(' ');
 }
 function draw() {
   if (!trip || $('trip').hidden) return;

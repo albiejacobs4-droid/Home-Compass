@@ -580,6 +580,8 @@ window.HC = {
   toast: (m) => toast(m),
   canAddPlace: () => true, // replaced by pro.js
   openMap: () => {}, // replaced by pro.js
+  get gpsAlt() { return lastCoords && lastCoords.altitude != null && !isNaN(lastCoords.altitude) ? lastCoords.altitude : null; },
+  elevation, fmtAlt: m => fmtAlt(m),
   fmtD, bearing, dist, dirName, styleMap, onTick: [], onFix: [],
   onPointHere: () => {} // replaced by trip.js: starts recording the route
 };

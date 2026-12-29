@@ -32,6 +32,8 @@ function render() {
     rows.push(['Range', '±' + Math.round(info.range) + ' µT'], ['Resolution', info.resolution.toFixed(3) + ' µT']);
     if (info.rate) rows.push(['Fastest rate', info.rate + ' readings a second']);
     rows.push(['Power use', info.power.toFixed(2) + ' mA'], ['Heading from', info.fusion]);
+    rows.push(['Barometer', info.barometer || 'None in this phone']);
+    if (hpa) rows.push(['Air pressure', hpa.toFixed(1) + ' hPa']);
   }
   $('magdl').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   let note = '';
@@ -43,7 +45,11 @@ function render() {
   $('magnote').textContent = note;
 }
 window.__nativeSensorInfo = i => { info = i; render(); };
-window.__nativeMag = (x, y, z, acc, expected) => { last = { x, y, z, acc, expected }; render(); };
+window.__nativeMag = (x, y, z, acc, expected) => { last = { x, y, z, acc, expected }; HC.magAcc = acc; render(); };
+let hpa = null;
+window.__nativePressure = p => { hpa = p; HC.pressure = p; HC.onPressure.forEach(f => f(p)); };
+HC.onPressure = HC.onPressure || [];
+HC.openSensor = () => show();
 function show() { open = true; $('settings').hidden = true; $('magsheet').hidden = false; render(); }
 function hide() { open = false; $('magsheet').hidden = true; }
 $('magbtn').addEventListener('click', show);

@@ -31,6 +31,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private volatile float expectedField = 0f; // Earth's field strength here, in microtesla
     private final float[] magRaw = new float[3];
     private boolean infoSent = false;
+    private Sensor pressure;
+    private long lastPressure = 0;
 
     /** Corrects magnetic north to true north using the phone's last known location. */
     private void updateDeclination() {
@@ -58,6 +60,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         rotation = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rotation == null) rotation = sensors.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+        pressure = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE); // barometer, for altitude on trips
         if (rotation == null) {
             accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             magnet = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
@@ -73,6 +76,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         // the magnetometer reports its accuracy separately
         Sensor m = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         if (m != null && magnet == null) sensors.registerListener(this, m, SensorManager.SENSOR_DELAY_NORMAL);
+        if (pressure != null) sensors.registerListener(this, pressure, SensorManager.SENSOR_DELAY_NORMAL);
     }
 
     @Override
@@ -84,6 +88,14 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     @Override
     public void onSensorChanged(SensorEvent e) {
         int type = e.sensor.getType();
+        if (type == Sensor.TYPE_PRESSURE) {
+            long t = SystemClock.uptimeMillis();
+            if (t - lastPressure < 1000) return; // once a second is plenty
+            lastPressure = t;
+            final String pj = String.format(java.util.Locale.US, "window.__nativePressure&&window.__nativePressure(%.3f)", e.values[0]);
+            runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(pj, null));
+            return;
+        }
         if (type == Sensor.TYPE_ROTATION_VECTOR || type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rot, e.values);
         } else if (type == Sensor.TYPE_ACCELEROMETER && accel != null) {
@@ -135,6 +147,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
               .append(",power:").append(m.getPower())
               .append(",rate:").append(m.getMinDelay() > 0 ? Math.round(1e6f / m.getMinDelay()) : 0)
               .append(",fusion:").append(q(rotation != null ? rotation.getName() : "accelerometer + magnetometer"))
+              .append(",barometer:").append(q(pressure != null ? pressure.getName() + " (" + pressure.getVendor() + ")" : null))
               .append(",uncal:").append(sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED) != null)
               .append("});");
         }
