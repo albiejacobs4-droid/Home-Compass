@@ -203,6 +203,15 @@ function drawOverlays() {
     map.addSource('route', { type: 'geojson', data });
     map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#ff6b4a', 'line-width': 4, 'line-dasharray': [2, 2] } });
   }
+  // the route travelled on the current trip
+  const tr = HC.tripRoute && HC.tripRoute();
+  const rdata = { type: 'Feature', geometry: { type: 'LineString', coordinates: tr ? tr.pts.map(([la, ln]) => [ln, la]) : [] }, properties: {} };
+  if (map.getSource('trip')) map.getSource('trip').setData(rdata);
+  else {
+    map.addSource('trip', { type: 'geojson', data: rdata });
+    map.addLayer({ id: 'trip-casing', type: 'line', source: 'trip', paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.8 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+    map.addLayer({ id: 'trip', type: 'line', source: 'trip', paint: { 'line-color': '#2f7cf6', 'line-width': 5 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+  }
   $('om-info').textContent = me && t ? `${t.name}: ${HC.fmtD(HC.dist(me, t))} ${HC.dirName(HC.bearing(me, t))}` : 'Drag the map to choose a spot';
 }
 let lastDraw = 0;

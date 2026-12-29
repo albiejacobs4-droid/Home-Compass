@@ -397,6 +397,7 @@ $('pick-ok').addEventListener('click', () => {
     const name = addr && !/^-?\d/.test(addr) ? addr.split(',')[0] : 'Map pin';
     temp = { id: 'temp', name, lat: c.lat, lng: c.lng, addr, ...(pickAlt != null ? { alt: pickAlt } : {}) };
     sel = 'temp'; renderList(); if (!started) start();
+    HC.onPointHere(temp);
     $('picker').hidden = true; mapSearch.clear(); closeQuick();
     scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -531,6 +532,7 @@ async function start() {
       me = { lat: p.coords.latitude, lng: p.coords.longitude }; lastFixAt = Date.now(); detectCountry(me);
       showPos(p.coords);
       updateSpeed(p);
+      HC.onFix.forEach(f => { try { f(p.coords, p.timestamp); } catch (e) {} });
       // While moving, follow the GPS direction of travel: inside a car the phone's compass is thrown off by metal and electronics
       updateCourse(p);
       const fast = useGps ? 2.8 : 4.2, slow = useGps ? 1.9 : 2.5; // 10/15 km/h on, 7/9 km/h off
@@ -573,12 +575,13 @@ window.HC = {
   setUseGps: v => { useGps = v; },
   start: () => start(),
   places: () => places,
-  pointTo: (name, lat, lng) => { temp = { id: 'temp', name, lat, lng, addr: '' }; sel = 'temp'; renderList(); if (!started) start(); },
+  pointTo: (name, lat, lng) => { temp = { id: 'temp', name, lat, lng, addr: '' }; sel = 'temp'; renderList(); if (!started) start(); HC.onPointHere(temp); },
   saveSpot: (name, lat, lng) => { if (!HC.canAddPlace()) return false; const p = { id: Date.now().toString(36), name, lat, lng, addr: '' }; places.push(p); sel = p.id; save(); renderList(); return true; },
   toast: (m) => toast(m),
   canAddPlace: () => true, // replaced by pro.js
   openMap: () => {}, // replaced by pro.js
-  fmtD, bearing, dist, dirName, styleMap, onTick: []
+  fmtD, bearing, dist, dirName, styleMap, onTick: [], onFix: [],
+  onPointHere: () => {} // replaced by trip.js: starts recording the route
 };
 const _turn = turn;
 turn = function () { _turn(); HC.onTick.forEach(f => f()); };

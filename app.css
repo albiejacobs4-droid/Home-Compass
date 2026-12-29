@@ -159,3 +159,9 @@ h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
 .magdl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 8px;font-size:15px}
 .magdl dt{opacity:.7}.magdl dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #status.tap{text-decoration:underline;cursor:pointer}
+
+#tripmap{height:min(80vw,380px);border-radius:12px;margin-top:10px;overflow:hidden}
+.tripstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;text-align:center}
+.tripstats b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.tripstats span{font-size:12px;opacity:.7}
+.start-dot{width:16px;height:16px;border-radius:50%;background:#2f9e6a;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}

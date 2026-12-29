@@ -57,6 +57,14 @@
     <p class="mute" id="mm-msg"></p>
   </section>
 
+  <section id="trip" class="minimap" hidden>
+    <div class="head"><h2 id="trip-title">Trip</h2><div class="hbtns"><button class="ghost small stylebtn" type="button">Satellite</button><button class="ghost small" id="trip-end">End trip</button></div></div>
+    <div class="tripstats" id="trip-stats"></div>
+    <div id="tripmap"></div>
+    <p class="mute" id="trip-msg"></p>
+    <div class="row" id="trip-offrow" hidden><button class="ghost" id="trip-offline">Open offline map</button></div>
+  </section>
+
   <section>
     <div class="head"><h2>Your places</h2><div class="hbtns"><button class="ghost small" id="addmapbtn">Add on map</button><button class="ghost small" id="addbtn">+ Add place</button></div></div>
     <ul class="places" id="list"></ul>
@@ -263,5 +271,6 @@
 <script src="pro.js"></script>
 <script src="offline.js"></script>
 <script src="sensor.js"></script>
+<script src="trip.js"></script>
 </body>
 </html>
