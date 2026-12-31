@@ -203,22 +203,22 @@ let battery = null;
 if (navigator.getBattery) navigator.getBattery().then(b => { battery = b; }).catch(() => {});
 const spd = kmh => HC.units === 'imperial' ? Math.round(kmh * 0.621371) + ' mph' : Math.round(kmh) + ' km/h';
 const READINGS = {
-  alt: () => { const a = altitude(); return [a ? HC.fmtAlt(a.m) : '–', 'altitude' + (a && a.src ? ' · ' + a.src : '')]; },
-  dist: () => [ds ? HC.fmtD(ds.km) : '–', 'driven'],
-  temp: () => { const w = HC.wxHere && HC.wxHere(); return [w ? w.temp : '–', 'outside']; },
-  time: () => [ds ? hm(Date.now() - ds.start) : '–', 'driving time'],
-  avg: () => { const h = ds ? (Date.now() - ds.start) / 3600000 : 0; return [h > 0.02 ? spd(ds.km / h) : '–', 'average']; },
+  alt: () => { const a = altitude(); return [a ? HC.fmtAlt(a.m) : '–', 'Altitude' + (a && a.src ? ' · ' + (a.src === 'barometer' ? 'Baro' : a.src) : '')]; },
+  dist: () => [ds ? HC.fmtD(ds.km) : '–', 'Driven'],
+  temp: () => { const w = HC.wxHere && HC.wxHere(); return [w ? w.temp : '–', 'Outside']; },
+  time: () => [ds ? hm(Date.now() - ds.start) : '–', 'Driving time'],
+  avg: () => { const h = ds ? (Date.now() - ds.start) / 3600000 : 0; return [h > 0.02 ? spd(ds.km / h) : '–', 'Average']; },
   eta: () => {
-    const t = HC.target(), me = HC.me; if (!t || !me || !ds) return ['–', 'arrive (rough)'];
+    const t = HC.target(), me = HC.me; if (!t || !me || !ds) return ['–', 'Arrival (rough)'];
     const h = (Date.now() - ds.start) / 3600000, avg = h > 0.05 && ds.km > 1 ? ds.km / h : (HC.speed || 0) * 3.6;
-    if (avg < 5) return ['–', 'arrive (rough)'];
-    return ['≈' + clock(new Date(Date.now() + HC.dist(me, t) * 1.3 / avg * 3600000)), 'arrive (rough)'];
+    if (avg < 5) return ['–', 'Arrival (rough)'];
+    return ['≈' + clock(new Date(Date.now() + HC.dist(me, t) * 1.3 / avg * 3600000)), 'Arrival (rough)'];
   },
-  wind: () => { const w = HC.wxHere && HC.wxHere(); return [w ? w.wind : '–', 'wind']; },
-  climb: () => [ds && ds.climb ? HC.fmtAlt(ds.climb) : '–', 'climbed'],
-  top: () => [ds && ds.top ? spd(ds.top * 3.6) : '–', 'top speed'],
-  clock: () => [clock(new Date()), 'time now'],
-  battery: () => [battery ? Math.round(battery.level * 100) + '%' + (battery.charging ? ' ⚡' : '') : '–', 'battery']
+  wind: () => { const w = HC.wxHere && HC.wxHere(); return [w ? w.wind.replace(/ \S+$/, '') : '–', 'Wind' + (w ? ' · from ' + w.wind.split(' ').pop() : '')]; },
+  climb: () => [ds && ds.climb ? HC.fmtAlt(ds.climb) : '–', 'Climbed'],
+  top: () => [ds && ds.top ? spd(ds.top * 3.6) : '–', 'Top speed'],
+  clock: () => [clock(new Date()), 'Time now'],
+  battery: () => [battery ? Math.round(battery.level * 100) + '%' + (battery.charging ? ' ⚡' : '') : '–', 'Battery']
 };
 const ORDER = Object.keys(READINGS);
 let slots = store.get('driveslots', ['alt', 'dist', 'temp']);
@@ -226,7 +226,11 @@ if (!Array.isArray(slots) || slots.length !== 3 || slots.some(k => !READINGS[k])
 function driveStats() {
   document.querySelectorAll('#d-stats [data-slot]').forEach(b => {
     const [v, l] = READINGS[slots[+b.dataset.slot]]();
-    b.querySelector('b').textContent = v; b.querySelector('span').textContent = l;
+    const el = b.querySelector('b');
+    el.textContent = v; b.querySelector('span').textContent = l;
+    // shrink long values so they always fit inside their tile
+    let f = 24; el.style.fontSize = f + 'px';
+    while (el.scrollWidth > el.clientWidth + 1 && f > 13) el.style.fontSize = (--f) + 'px';
   });
   const w = HC.wxHere && HC.wxHere();
   $('d-rain').hidden = !(w && w.rain);
