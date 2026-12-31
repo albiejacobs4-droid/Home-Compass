@@ -64,6 +64,8 @@ function altNow() {
   if (HC.gpsAlt != null) return { m: HC.gpsAlt, from: 'GPS' };
   return null;
 }
+// For other screens (drive mode): the best altitude right now, barometer during a trip, otherwise none
+HC.altNow = () => (trip && trip.active ? altNow() : null);
 HC.onPressure && HC.onPressure.push(() => { if (trip && trip.base && !trip.base.ready) fillBase(); });
 
 function startTrip(t) {

@@ -181,3 +181,8 @@ h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
 .wxdays img{width:32px;height:32px}
 .wxdays .r{opacity:.75;font-size:13px}
 #wxsheet{z-index:1300}
+
+.d-stats{display:flex;justify-content:center;gap:10px;margin-bottom:12px}
+.d-stats>div{flex:0 1 33%;min-width:0;background:var(--card);border-radius:14px;padding:8px 6px;text-align:center}
+.d-stats b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.d-stats span{font-size:13px;color:var(--mute)}

@@ -162,6 +162,7 @@ function drawDrive() {
   $('d-spd').textContent = v == null ? '–' : Math.round(toUnit(v) < 1 ? 0 : toUnit(v));
   $('d-unit').textContent = imp ? 'mph' : 'km/h';
   $('d-src').textContent = HC.gpsActive ? 'Direction from GPS' : 'Direction from compass';
+  driveAlt();
   const t = HC.target(), me = HC.me;
   if (t && me) {
     const b = HC.bearing(me, t);
@@ -169,6 +170,21 @@ function drawDrive() {
     $('d-dist').textContent = HC.fmtD(HC.dist(me, t));
     $('d-name').textContent = `${t.name} · ${HC.dirName(b)}`;
   } else { $('d-dist').textContent = '–'; $('d-name').textContent = 'Pick a place to see its direction'; }
+}
+// Altitude in drive mode: barometer during a trip, otherwise terrain data where you are (online), otherwise GPS
+let terr = null, terrAt = null, terrBusy = false;
+function driveAlt() {
+  const me = HC.me, baro = HC.altNow && HC.altNow();
+  if (me && navigator.onLine && HC.elevation && !terrBusy && (!terrAt || HC.dist(terrAt, me) > 0.2)) {
+    terrBusy = true; const at = { ...me };
+    HC.elevation(at).then(a => { terr = a; terrAt = at; }).catch(() => {}).finally(() => { terrBusy = false; });
+  }
+  let m = null, src = 'altitude';
+  if (baro) { m = baro.m; src = 'altitude · ' + baro.from; }
+  else if (terr != null && terrAt && me && HC.dist(terrAt, me) < 0.5) { m = terr; src = 'altitude'; }
+  else if (HC.gpsAlt != null) { m = HC.gpsAlt; src = 'altitude · GPS'; }
+  $('d-alt').textContent = m == null ? '–' : HC.fmtAlt(m);
+  $('d-altsrc').textContent = src;
 }
 HC.onTick.push(drawDrive);
 setInterval(drawDrive, 1000);
