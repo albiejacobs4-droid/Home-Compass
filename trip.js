@@ -1,12 +1,13 @@
 // Route travelled (Pro): records your GPS track from the moment you tap "Point here",
 // and shows it on a map (street or satellite) with the line to where you're going.
-// The trip is kept on the phone, so it survives closing the app, until you end it or start a new one.
+// The trip lasts while the app is running (switching apps or a phone call is fine), and is cleared when you exit the app.
 {
 const $ = id => document.getElementById(id), HC = window.HC;
 const KEY = 'homecompass.trip.v1', MAX_PTS = 20000;
 let trip = null;
-try { trip = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(trip)); } catch (e) {} };
+// sessionStorage lives as long as the app's screen: it is gone once the app is exited or closed
+try { localStorage.removeItem(KEY); trip = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
+const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(trip)); } catch (e) {} };
 const imp = () => HC.units === 'imperial';
 const routeColor = '#2f7cf6';
 
@@ -162,7 +163,7 @@ function show(scroll) {
 $('trip-end').addEventListener('click', () => {
   if (!trip) return;
   if (trip.active) { trip.active = false; save(); HC.toast('Trip ended. The route stays here until you close it.'); $('trip-end').textContent = 'Close'; draw(); return; }
-  trip = null; localStorage.removeItem(KEY); $('trip').hidden = true; $('trip-end').textContent = 'End trip';
+  trip = null; sessionStorage.removeItem(KEY); $('trip').hidden = true; $('trip-end').textContent = 'End trip';
 });
 $('trip-offline').addEventListener('click', () => HC.openOfflineMap && HC.openOfflineMap());
 if (trip && !trip.active) $('trip-end').textContent = 'Close';
