@@ -11,6 +11,9 @@ import android.os.SystemClock;
 import android.location.Location;
 import android.location.LocationManager;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AlertDialog;
+
 import com.getcapacitor.BridgeActivity;
 
 /**
@@ -60,6 +63,21 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         rotation = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rotation == null) rotation = sensors.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+        // Back button: close the top screen in the app; on the main screen, ask before leaving.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript("window.__back ? window.__back() : 'exit'", result -> {
+                    if (result != null && result.contains("done")) return;
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Exit Home Compass?")
+                        .setMessage("Are you sure you want to close the app?")
+                        .setPositiveButton("Exit", (d, w) -> finish())
+                        .setNegativeButton("Stay", null)
+                        .show();
+                });
+            }
+        });
         pressure = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE); // barometer, for altitude on trips
         if (rotation == null) {
             accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
