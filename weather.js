@@ -169,11 +169,14 @@ async function updateWind() {
   windAt = Date.now();
   try {
     const f = await forecast(HC.me), n = nearest(f.ts, Date.now());
-    windHere = { wd: n.wd, ws: n.ws }; HC.drawRose && HC.drawRose();
+    const soon = f.ts.filter(t => t.t >= Date.now() - 30 * 60000 && t.t < Date.now() + 3 * 3600000).reduce((a, t) => a + (t.r1 || 0), 0);
+    windHere = { wd: n.wd, ws: n.ws, T: n.T, rainSoon: soon, at: f.fetched }; HC.drawRose && HC.drawRose();
     $('windline').textContent = `Wind ${wind(n.ws)} from the ${from(n.wd)} (blue arrow) · ${temp(n.T)}`;
   } catch (e) { windAt = Date.now() - 10 * 60000; }
 }
 HC.onFix.push(() => updateWind());
+// For drive mode: weather where you are, already formatted
+HC.wxHere = () => windHere && { temp: temp(windHere.T), wind: `${wind(windHere.ws)} ${from(windHere.wd)}`, rain: windHere.rainSoon >= 0.3 ? rain(windHere.rainSoon) : null };
 
 // ---------- 5 (Pro): weather on arrival, shown on the trip card
 let arriveSeq = 0;

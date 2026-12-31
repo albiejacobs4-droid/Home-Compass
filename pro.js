@@ -148,7 +148,7 @@ function openDrive() {
   if (!isPro()) return upsell('Driving mode comes with Pro: a big speed display, the screen stays on, and the arrow follows the road.');
   $('settings').hidden = true;
   $('drive').hidden = false;
-  HC.start(); HC.setUseGps(true); stayAwake(true); drawDrive();
+  resetDrive(); HC.start(); HC.setUseGps(true); stayAwake(true); drawDrive();
 }
 function closeDrive() { $('drive').hidden = true; HC.setUseGps(false); stayAwake(false); }
 $('drivebtn').addEventListener('click', openDrive);
@@ -162,7 +162,7 @@ function drawDrive() {
   $('d-spd').textContent = v == null ? '–' : Math.round(toUnit(v) < 1 ? 0 : toUnit(v));
   $('d-unit').textContent = imp ? 'mph' : 'km/h';
   $('d-src').textContent = HC.gpsActive ? 'Direction from GPS' : 'Direction from compass';
-  driveAlt();
+  driveStats();
   const t = HC.target(), me = HC.me;
   if (t && me) {
     const b = HC.bearing(me, t);
@@ -171,21 +171,74 @@ function drawDrive() {
     $('d-name').textContent = `${t.name} · ${HC.dirName(b)}`;
   } else { $('d-dist').textContent = '–'; $('d-name').textContent = 'Pick a place to see its direction'; }
 }
-// Altitude in drive mode: barometer during a trip, otherwise terrain data where you are (online), otherwise GPS
+// ---------- drive mode readings: one row of three, tap one to switch it to the next reading
 let terr = null, terrAt = null, terrBusy = false;
-function driveAlt() {
+function altitude() { // barometer during a trip, otherwise terrain data where you are (online), otherwise GPS
   const me = HC.me, baro = HC.altNow && HC.altNow();
   if (me && navigator.onLine && HC.elevation && !terrBusy && (!terrAt || HC.dist(terrAt, me) > 0.2)) {
     terrBusy = true; const at = { ...me };
     HC.elevation(at).then(a => { terr = a; terrAt = at; }).catch(() => {}).finally(() => { terrBusy = false; });
   }
-  let m = null, src = 'altitude';
-  if (baro) { m = baro.m; src = 'altitude · ' + baro.from; }
-  else if (terr != null && terrAt && me && HC.dist(terrAt, me) < 0.5) { m = terr; src = 'altitude'; }
-  else if (HC.gpsAlt != null) { m = HC.gpsAlt; src = 'altitude · GPS'; }
-  $('d-alt').textContent = m == null ? '–' : HC.fmtAlt(m);
-  $('d-altsrc').textContent = src;
+  if (baro) return { m: baro.m, src: baro.from };
+  if (terr != null && terrAt && me && HC.dist(terrAt, me) < 0.5) return { m: terr, src: '' };
+  if (HC.gpsAlt != null) return { m: HC.gpsAlt, src: 'GPS' };
+  return null;
 }
+// This drive (since you opened drive mode)
+let ds = null;
+function resetDrive() { ds = { start: Date.now(), km: 0, top: 0, climb: 0, last: null, altRef: null }; }
+HC.onFix.push(c => {
+  if (!ds || $('drive').hidden) return;
+  const p = { lat: c.latitude, lng: c.longitude };
+  if ((c.accuracy || 0) < 50) {
+    if (ds.last) { const d = HC.dist(ds.last, p); if (d * 1000 >= Math.max(10, (c.accuracy || 0) / 2)) { ds.km += d; ds.last = p; } } else ds.last = p;
+  }
+  if (HC.speed != null) ds.top = Math.max(ds.top, HC.speed);
+  const a = altitude();
+  if (a) { if (ds.altRef == null) ds.altRef = a.m; else if (a.m - ds.altRef > 3) { ds.climb += a.m - ds.altRef; ds.altRef = a.m; } else if (a.m < ds.altRef) ds.altRef = a.m; }
+});
+const hm = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0'); };
+const clock = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+let battery = null;
+if (navigator.getBattery) navigator.getBattery().then(b => { battery = b; }).catch(() => {});
+const spd = kmh => HC.units === 'imperial' ? Math.round(kmh * 0.621371) + ' mph' : Math.round(kmh) + ' km/h';
+const READINGS = {
+  alt: () => { const a = altitude(); return [a ? HC.fmtAlt(a.m) : '–', 'altitude' + (a && a.src ? ' · ' + a.src : '')]; },
+  dist: () => [ds ? HC.fmtD(ds.km) : '–', 'driven'],
+  temp: () => { const w = HC.wxHere && HC.wxHere(); return [w ? w.temp : '–', 'outside']; },
+  time: () => [ds ? hm(Date.now() - ds.start) : '–', 'driving time'],
+  avg: () => { const h = ds ? (Date.now() - ds.start) / 3600000 : 0; return [h > 0.02 ? spd(ds.km / h) : '–', 'average']; },
+  eta: () => {
+    const t = HC.target(), me = HC.me; if (!t || !me || !ds) return ['–', 'arrive (rough)'];
+    const h = (Date.now() - ds.start) / 3600000, avg = h > 0.05 && ds.km > 1 ? ds.km / h : (HC.speed || 0) * 3.6;
+    if (avg < 5) return ['–', 'arrive (rough)'];
+    return ['≈' + clock(new Date(Date.now() + HC.dist(me, t) * 1.3 / avg * 3600000)), 'arrive (rough)'];
+  },
+  wind: () => { const w = HC.wxHere && HC.wxHere(); return [w ? w.wind : '–', 'wind']; },
+  climb: () => [ds && ds.climb ? HC.fmtAlt(ds.climb) : '–', 'climbed'],
+  top: () => [ds && ds.top ? spd(ds.top * 3.6) : '–', 'top speed'],
+  clock: () => [clock(new Date()), 'time now'],
+  battery: () => [battery ? Math.round(battery.level * 100) + '%' + (battery.charging ? ' ⚡' : '') : '–', 'battery']
+};
+const ORDER = Object.keys(READINGS);
+let slots = store.get('driveslots', ['alt', 'dist', 'temp']);
+if (!Array.isArray(slots) || slots.length !== 3 || slots.some(k => !READINGS[k])) slots = ['alt', 'dist', 'temp'];
+function driveStats() {
+  document.querySelectorAll('#d-stats [data-slot]').forEach(b => {
+    const [v, l] = READINGS[slots[+b.dataset.slot]]();
+    b.querySelector('b').textContent = v; b.querySelector('span').textContent = l;
+  });
+  const w = HC.wxHere && HC.wxHere();
+  $('d-rain').hidden = !(w && w.rain);
+  if (w && w.rain) $('d-rain').textContent = `🌧 Rain expected within 3 hours · ${w.rain}`;
+}
+$('d-stats').addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]'); if (!b) return;
+  const i = +b.dataset.slot;
+  let k = ORDER.indexOf(slots[i]);
+  do { k = (k + 1) % ORDER.length; } while (slots.includes(ORDER[k]));
+  slots[i] = ORDER[k]; store.set('driveslots', slots); driveStats();
+});
 HC.onTick.push(drawDrive);
 setInterval(drawDrive, 1000);
 
