@@ -245,7 +245,7 @@ $('privacy-choices').addEventListener('click', () => A.privacyOptions());
 $('testpro').addEventListener('change', e => { store.set('testpro', e.target.checked); refresh(); });
 
 // Hide the banner while any overlay is open, so it never covers buttons
-const overlays = ['sheet', 'picker', 'qs', 'settings', 'upsell', 'drive', 'offsheet', 'offmap', 'magsheet'].map($);
+const overlays = ['sheet', 'picker', 'qs', 'settings', 'upsell', 'drive', 'offsheet', 'offmap', 'magsheet', 'wxsheet'].map($);
 new MutationObserver(() => A.cover(overlays.some(o => !o.hidden))).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
 function refresh() {

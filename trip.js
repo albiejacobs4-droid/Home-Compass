@@ -92,7 +92,8 @@ HC.onFix.push((c, ts) => {
   save();
   if (!$('trip').hidden) draw();
 });
-HC.tripRoute = () => trip ? { pts: trip.pts.map(p => [p[0], p[1]]), target: trip.target } : null;
+HC.tripRoute = () => trip ? { pts: trip.pts.map(p => [p[0], p[1]]), target: trip.target, active: trip.active, arrived: trip.arrived, start: trip.start, km: length(trip.pts) } : null;
+HC.onTripDraw = [];
 
 // ---------- trip card with the map
 let tm = null, tmLayer = null, fitted = false, lastDraw = 0, userMoved = false;
@@ -112,6 +113,7 @@ function stats() {
   const notes = [];
   if (b.p0) notes.push(b.slp0 ? `Barometer set at the start (${b.alt != null ? HC.fmtAlt(b.alt) + ' from ' + b.altFrom : 'altitude pending'}), corrected for weather pressure changes from met.no.` : 'Barometer set at the start. Weather correction needs internet, so long trips may drift a little.');
   $('trip-baro').textContent = notes.join(' ');
+  HC.onTripDraw.forEach(f => { try { f(); } catch (e) {} });
 }
 function draw() {
   if (!trip || $('trip').hidden) return;

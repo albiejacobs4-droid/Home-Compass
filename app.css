@@ -70,7 +70,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 .pick-bottom{position:absolute;left:0;right:0;bottom:0;z-index:600;background:var(--bg);border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
 .pick-bottom .row{justify-content:flex-end}
 #pick-addr{font-weight:700;min-height:1.5em;overflow-wrap:anywhere}
-.fab{position:absolute;right:14px;bottom:200px;z-index:600;width:52px;height:52px;padding:0;border-radius:50%;font-size:24px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.fab{position:absolute;right:14px;bottom:250px;z-index:600;width:52px;height:52px;padding:0;border-radius:50%;font-size:24px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
 .leaflet-container{background:#d9e3e0;font:inherit}
 
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom) + var(--adh,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:12px;z-index:1200;max-width:calc(100% - 32px)}
@@ -126,7 +126,7 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 button{white-space:nowrap}
 section .head{flex-wrap:wrap}
 h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
-.fabtext{position:absolute;right:14px;bottom:262px;z-index:600;min-height:44px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.fabtext{position:absolute;right:14px;bottom:312px;z-index:600;min-height:44px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.35)}
 #map .leaflet-top.leaflet-right{top:calc(env(safe-area-inset-top) + 84px)}.leaflet-control-attribution{font-size:10px;max-width:70vw;opacity:.8}
 .posline{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0;background:var(--card);border-radius:14px;padding:6px 6px 6px 14px}
 .poscopy{all:unset;cursor:pointer;display:flex;flex-direction:column;min-height:44px;justify-content:center;font-variant-numeric:tabular-nums;font-weight:700;font-size:15px}
@@ -166,3 +166,18 @@ h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
 .tripstats span{font-size:12px;opacity:.7}
 .start-dot{width:16px;height:16px;border-radius:50%;background:#2f9e6a;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .tripstats b{font-size:17px}
+
+.wx{display:flex;align-items:center;gap:10px;margin:6px 0 2px;min-height:40px;background:none;border:0;padding:0;color:inherit;text-align:left;width:100%;font:inherit}
+.wx img{width:40px;height:40px;flex:none}
+.wx b{font-size:20px}
+.wx .wxs{font-size:13px;opacity:.8;line-height:1.3}
+.wx.more::after{content:'›';font-size:22px;opacity:.5;margin-left:auto}
+.pmeta img.wxi{width:18px;height:18px;vertical-align:-4px;margin-right:2px}
+.wxhours{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}
+.wxhours div{flex:none;width:58px;text-align:center;background:var(--card);border-radius:12px;padding:6px 2px;font-size:13px}
+.wxhours img{width:34px;height:34px;display:block;margin:2px auto}
+.wxdays{list-style:none;margin:0;padding:0}
+.wxdays li{display:grid;grid-template-columns:72px 36px 1fr auto;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.wxdays img{width:32px;height:32px}
+.wxdays .r{opacity:.75;font-size:13px}
+#wxsheet{z-index:1300}

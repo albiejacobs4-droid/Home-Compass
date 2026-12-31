@@ -50,6 +50,7 @@
     <button class="ghost small" id="markbtn">Mark this spot</button>
   </div>
   <p id="status"></p>
+    <p class="mute" id="windline"></p>
 
   <section id="minimap" class="minimap" hidden>
     <div class="head"><h2 id="mm-title">Map</h2><div class="hbtns"><button class="ghost small stylebtn" type="button">Satellite</button><button class="ghost small" id="mm-close" aria-label="Close map">Close</button></div></div>
@@ -63,6 +64,7 @@
     <div id="tripmap"></div>
     <p class="mute" id="trip-msg"></p>
     <p class="mute" id="trip-baro"></p>
+    <button type="button" class="wx" id="trip-wx" hidden></button>
     <div class="row" id="trip-offrow" hidden><button class="ghost" id="trip-offline">Open offline map</button></div>
   </section>
 
@@ -209,6 +211,18 @@
   </div>
 </div>
 
+<div id="wxsheet" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="wx-title">
+    <div class="head"><h2 id="wx-title">Weather</h2><button class="ghost small" id="wx-close">Close</button></div>
+    <p class="mute" id="wx-where"></p>
+    <h3 class="lbl">Next 24 hours</h3>
+    <div class="wxhours" id="wx-hours"></div>
+    <h3 class="lbl">Coming days</h3>
+    <ul class="wxdays" id="wx-days"></ul>
+    <p class="mute" id="wx-age"></p>
+  </div>
+</div>
+
 <!-- Offline map screen -->
 <div id="offmap" class="picker" hidden>
   <div id="om"></div>
@@ -257,6 +271,7 @@
     <div class="mute">Drag the map so the pin is on the spot</div>
     <div id="pick-addr">…</div>
     <div id="pick-alt" class="mute"></div>
+    <button type="button" class="wx" id="pick-wx" hidden></button>
     <div class="row">
       <button class="ghost" id="pick-cancel">Cancel</button>
       <button id="pick-ok">Use this spot</button>
@@ -273,5 +288,6 @@
 <script src="offline.js"></script>
 <script src="sensor.js"></script>
 <script src="trip.js"></script>
+<script src="weather.js"></script>
 </body>
 </html>

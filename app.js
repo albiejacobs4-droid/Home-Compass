@@ -201,6 +201,7 @@ function drawRose() {
       ? `<g transform="rotate(${b})"><path d="M0,-122 L-24,-60 L-8,-66 L-8,40 L8,40 L8,-66 L24,-60 Z" style="fill:${c};stroke:var(--bg)" stroke-width="3"/></g>`
       : `<g transform="rotate(${b}) translate(0,-112)"><circle r="9" style="fill:${c};stroke:var(--bg)" stroke-width="3"/></g>`;
   });
+  if (window.HC && window.HC.roseExtra) s += window.HC.roseExtra(); // e.g. the wind marker (Pro)
   s += '<circle r="10" style="fill:var(--ink)"/>';
   $('rose').innerHTML = s; turn();
 }
@@ -228,10 +229,10 @@ function readout() {
 function renderList() {
   if (!sel || (sel !== 'temp' && !places.some(x => x.id === sel))) sel = places[0]?.id || (temp ? 'temp' : null);
   const tmp = temp ? `<li class="temp ${sel === 'temp' ? 'on' : ''}"><span class="dot" style="background:#fff"></span>
-      <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}${temp.alt != null ? ` · altitude ${fmtAlt(temp.alt)}` : ''}</div></button>
+      <button class="pick" data-pick="temp" aria-label="Point to ${esc(temp.name)}"><div class="pname">${esc(temp.name)}</div><div class="pmeta">${me ? `${fmtD(dist(me, temp))} · ${dirName(bearing(me, temp))} ${Math.round(bearing(me, temp))}°` : 'Search result'}${temp.alt != null ? ` · altitude ${fmtAlt(temp.alt)}` : ''}${HC.wxBadge ? HC.wxBadge(temp) : ''}</div></button>
       <div class="hbtns"><button class="ghost small" data-map="temp" aria-label="Show on a map">Map</button><button class="small" data-savetemp>Save</button><button class="ghost small" data-cleartemp aria-label="Remove search result">✕</button></div></li>` : '';
   $('list').innerHTML = tmp + ((places.length || temp) ? places.map((p, i) => {
-    const meta = (me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`)) + (p.alt != null ? ` · altitude ${fmtAlt(p.alt)}` : '');
+    const meta = (me ? `${fmtD(dist(me, p))} · ${dirName(bearing(me, p))} ${Math.round(bearing(me, p))}°` : esc(p.addr || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`)) + (p.alt != null ? ` · altitude ${fmtAlt(p.alt)}` : '') + (window.HC && HC.wxBadge ? HC.wxBadge(p) : '');
     return `<li class="${p.id === sel ? 'on' : ''}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
       <button class="pick" data-pick="${p.id}" aria-label="Point to ${esc(p.name)}"><div class="pname">${esc(p.name)}</div><div class="pmeta">${meta}</div></button>
       <div class="hbtns"><button class="ghost small" data-map="${p.id}" aria-label="Show ${esc(p.name)} on a map">Map</button><button class="ghost small" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div></li>`;
@@ -377,6 +378,7 @@ function openPicker(mode) {
       clearTimeout(revTimer);
       $('pick-addr').textContent = '…'; $('pick-alt').textContent = ''; pickAlt = null;
       const c = map.getCenter(), my = ++revSeq;
+      $('pick-wx').hidden = true; if (window.HC && HC.pickWeather) HC.pickWeather({ lat: c.lat, lng: c.lng });
       if (navigator.onLine) elevation({ lat: c.lat, lng: c.lng }).then(a => { if (my === revSeq) { pickAlt = a; $('pick-alt').textContent = 'Altitude ' + fmtAlt(a); } }).catch(() => {});
       revTimer = setTimeout(() => reverse({ lat: c.lat, lng: c.lng }).then(a => { if (my === revSeq) $('pick-addr').textContent = a; }), 500);
     });
@@ -580,6 +582,7 @@ window.HC = {
   toast: (m) => toast(m),
   canAddPlace: () => true, // replaced by pro.js
   openMap: () => {}, // replaced by pro.js
+  drawRose: () => drawRose(), renderList: () => renderList(),
   get gpsAlt() { return lastCoords && lastCoords.altitude != null && !isNaN(lastCoords.altitude) ? lastCoords.altitude : null; },
   elevation, fmtAlt: m => fmtAlt(m),
   fmtD, bearing, dist, dirName, styleMap, onTick: [], onFix: [],
