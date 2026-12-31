@@ -1,4 +1,7 @@
-// Ads (AdMob banner) and the one-off "Remove ads" purchase. Only runs in the Android app.
+// Ads (AdMob banner, OFF for launch) and the one-off Home Compass Pro purchase (product ID remove_ads).
+// To bring ads back: set ADS_ON = true, npm install @capacitor-community/admob, and restore the
+// AdMob meta-data in AndroidManifest.xml (see the note there). Pro would then also remove ads again.
+const ADS_ON = false;
 // Test builds always show Google's test ads (tapping your own real ads can get an AdMob account banned).
 // The signed Play Store build is marked as release by scripts/build-www.js and shows real ads.
 window.HC_RELEASE = false; // set to true automatically for Play Store builds
@@ -13,7 +16,7 @@ window.HomeCompassAds = (() => {
   const cap = window.Capacitor;
   const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const plugin = n => cap && (cap.registerPlugin ? cap.registerPlugin(n) : cap.Plugins && cap.Plugins[n]);
-  const AdMob = native ? plugin('AdMob') : null;
+  const AdMob = native && ADS_ON ? (cap.Plugins && cap.Plugins.AdMob) || null : null;
   const Pay = native ? plugin('NativePurchases') : null;
   const KEY = 'homecompass.adfree.v1';
   let adFree = false, bannerUp = false, hidden = false, privacyNeeded = false, onChange = () => {};
@@ -41,7 +44,7 @@ window.HomeCompassAds = (() => {
     try { await AdMob.removeBanner(); } catch (e) {}
   }
 
-  // Checks with Google Play whether this account bought "Remove ads" (also catches refunds)
+  // Checks with Google Play whether this account bought Home Compass Pro (also catches refunds)
   async function checkOwned() {
     if (!Pay) return adFree;
     try {
@@ -99,7 +102,7 @@ window.HomeCompassAds = (() => {
   }
 
   return {
-    native, start, buy, restore, price, cover,
+    native, start, buy, restore, price, cover, adsOn: ADS_ON,
     privacyOptions: () => AdMob && AdMob.showPrivacyOptionsForm(),
     get adFree() { return adFree; },
     get privacyNeeded() { return privacyNeeded; }
