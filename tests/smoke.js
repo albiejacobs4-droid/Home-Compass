@@ -113,6 +113,14 @@ const F = (n, cc) => ({ type: 'Feature', geometry: { type: 'Point', coordinates:
     c = await calls(); assert(c[c.length - 1][0] === 'stop', 'not stopped: ' + JSON.stringify(c.slice(-2)));
     assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
   });
+  await test('Calibrate button opens the calibration screen, and Back returns to the compass', async () => {
+    const p = await phone(); await p.open();
+    assert(await p.page.isVisible('#calbtn'), 'no Calibrate button'); await p.page.click('#calbtn');
+    assert(await p.page.isVisible('#magsheet'), 'calibration screen not opened');
+    assert(await p.page.evaluate(() => __back()) === 'done', 'not closed');
+    assert(!(await p.page.isVisible('#magsheet')) && !(await p.page.isVisible('#settings')), 'should be back on the compass');
+    assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
+  });
   await test('drive mode tiles fit and switch', async () => {
     const p = await phone(); await p.open(); await p.page.evaluate(() => HC.start()); await p.page.waitForTimeout(1200);
     await p.page.click('#drivebtn'); await p.page.waitForTimeout(800);

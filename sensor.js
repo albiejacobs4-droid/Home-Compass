@@ -53,6 +53,7 @@ HC.openSensor = () => show();
 function show() { open = true; $('settings').hidden = true; $('magsheet').hidden = false; render(); }
 function hide() { open = false; $('magsheet').hidden = true; }
 $('magbtn').addEventListener('click', show);
+$('calbtn').addEventListener('click', show); // the Calibrate button on the main screen
 $('mag-close').addEventListener('click', hide);
 $('magsheet').addEventListener('click', e => { if (e.target === $('magsheet')) hide(); });
 // Tapping the "needs calibrating" message opens this screen too
