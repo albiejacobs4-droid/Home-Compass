@@ -1,6 +1,6 @@
 // Route travelled (Pro): records your GPS track from the moment you tap "Point here",
 // and shows it on a map (street or satellite) with the line to where you're going.
-// The trip lasts while the app is running (switching apps or a phone call is fine), and is cleared when you exit the app.
+// The trip lasts while the app is running (on Android it keeps recording with the screen off), and is cleared when you exit the app.
 // Every finished trip is saved in "My trips": when you end it, start another, or the app is exited or closed by Android.
 {
 const $ = id => document.getElementById(id), HC = window.HC;
@@ -36,7 +36,45 @@ try {
   }
   trip = JSON.parse(sessionStorage.getItem(KEY));
 } catch (e) {}
-const save = () => { try { const j = JSON.stringify(trip); sessionStorage.setItem(KEY, j); localStorage.setItem(OPEN, j); } catch (e) {} };
+const save = () => { syncWatch(); try { const j = JSON.stringify(trip); sessionStorage.setItem(KEY, j); localStorage.setItem(OPEN, j); } catch (e) {} };
+// Android: a small phone service keeps recording with the screen off, and shows the arrow, distance and speed
+// in a notification that smart watches show too (DriveService.java). It runs only while a trip is recording.
+const DW = (() => { const c = window.Capacitor; return c && c.isNativePlatform && c.isNativePlatform() ? (c.Plugins && c.Plugins.DriveWatch) || null : null; })();
+const WKEY = 'homecompass.watch';
+let dwSig = null; // null: the first check always starts or stops the service (a restarted app stops a leftover one)
+let paused = false; // while the app is hidden the phone service records; the app adds its points back on return
+function syncWatch() {
+  if (!DW) return;
+  const on = trip && trip.active;
+  const sig = on ? [trip.start, trip.target.name, trip.target.lat, trip.target.lng, HC.units, localStorage.getItem(WKEY) !== 'off'].join('|') : '';
+  if (sig === dwSig) return;
+  dwSig = sig;
+  if (on) DW.start({ id: String(trip.start), name: trip.target.name, lat: trip.target.lat, lng: trip.target.lng, imperial: HC.units === 'imperial', watch: localStorage.getItem(WKEY) !== 'off' }).catch(() => {});
+  else DW.stop().catch(() => {});
+}
+// Coming back to the app: add the route recorded while the screen was off
+async function collect() {
+  if (!DW || !trip || !trip.active) return;
+  try {
+    const last = trip.pts.length ? trip.pts[trip.pts.length - 1][2] : trip.start;
+    const r = await DW.take({ since: last });
+    for (const q of r.points || []) addPoint([+q[0].toFixed(6), +q[1].toFixed(6), q[2], null], 0);
+    if (trip && trip.active && r.arrived) arrive(r.arrived);
+    save(); if (!$('trip').hidden) draw();
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (DW && trip && trip.active) paused = true; return; }
+  collect().finally(() => { paused = false; syncWatch(); });
+});
+setInterval(syncWatch, 5000); // follows the units and the watch switch
+if ($('watchrow')) {
+  $('watchrow').hidden = !DW;
+  $('watch-on').checked = localStorage.getItem(WKEY) !== 'off';
+  $('watch-on').addEventListener('change', e => {
+    localStorage.setItem(WKEY, e.target.checked ? 'on' : 'off'); syncWatch();
+  });
+}
 HC.tripHistory = history;
 HC.deleteTrip = id => setHistory(history().filter(t => t.id !== id));
 const imp = () => HC.units === 'imperial';
@@ -113,17 +151,24 @@ function startTrip(t) {
 }
 HC.onPointHere = startTrip;
 
+function arrive(when) { trip.active = false; trip.arrived = when || Date.now(); archive(trip); HC.toast('You have arrived at ' + trip.target.name + '.'); }
+function addPoint(p, acc) {
+  if (!trip || !trip.active) return false;
+  const last = trip.pts[trip.pts.length - 1];
+  if (last && p[2] <= last[2]) return false;
+  if (last && HC.dist({ lat: last[0], lng: last[1] }, { lat: p[0], lng: p[1] }) * 1000 < Math.max(10, (acc || 0) / 2)) return false;
+  trip.pts.push(p);
+  if (trip.pts.length > MAX_PTS) trip.pts = trip.pts.filter((_, i) => i % 2 === 0); // keep long trips light
+  if (HC.dist({ lat: p[0], lng: p[1] }, trip.target) * 1000 < 30) arrive(p[2]);
+  return true;
+}
 HC.onFix.push((c, ts) => {
-  if (!trip || !trip.active) return;
+  if (!trip || !trip.active || paused) return;
   if (c.accuracy && c.accuracy > 50) return; // too rough to draw
   if (trip.base && !trip.base.ready) fillBase();
   refreshWeather(false);
   const an = altNow();
-  const p = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), ts || Date.now(), an ? Math.round(an.m) : null], last = trip.pts[trip.pts.length - 1];
-  if (last && HC.dist({ lat: last[0], lng: last[1] }, { lat: p[0], lng: p[1] }) * 1000 < Math.max(10, (c.accuracy || 0) / 2)) return;
-  trip.pts.push(p);
-  if (trip.pts.length > MAX_PTS) trip.pts = trip.pts.filter((_, i) => i % 2 === 0); // keep long trips light
-  if (HC.dist({ lat: p[0], lng: p[1] }, trip.target) * 1000 < 30) { trip.active = false; trip.arrived = Date.now(); archive(trip); HC.toast('You have arrived at ' + trip.target.name + '.'); }
+  if (!addPoint([+c.latitude.toFixed(6), +c.longitude.toFixed(6), ts || Date.now(), an ? Math.round(an.m) : null], c.accuracy)) return;
   save();
   if (!$('trip').hidden) draw();
 });

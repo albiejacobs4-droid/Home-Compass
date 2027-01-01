@@ -37,7 +37,9 @@ const F = (n, cc) => ({ type: 'Feature', geometry: { type: 'Point', coordinates:
       if (places && !localStorage.getItem('homecompass.places.v1')) localStorage.setItem('homecompass.places.v1', JSON.stringify(places));
       if (native) {
         const plugins = { OfflineMaps: { list: async () => ({ files: [], freeBytes: 5e9 }), addListener() {}, read: async () => ({ data: '' }) },
-          NativePurchases: { getPurchases: async () => ({ purchases: [] }), getProduct: async () => { throw 0; } }, KeepAwake: { keepAwake: async () => {}, allowSleep: async () => {} } };
+          NativePurchases: { getPurchases: async () => ({ purchases: [] }), getProduct: async () => { throw 0; } }, KeepAwake: { keepAwake: async () => {}, allowSleep: async () => {} },
+          DriveWatch: { calls: [], pending: [], start: async o => { plugins.DriveWatch.calls.push(['start', o]); }, stop: async () => { plugins.DriveWatch.calls.push(['stop']); },
+            take: async () => { const pts = plugins.DriveWatch.pending; plugins.DriveWatch.pending = []; return { points: pts, running: true, arrived: 0 }; } } };
         window.Capacitor = { isNativePlatform: () => true, Plugins: plugins };
       }
     }, [native, pro, places]);
@@ -64,7 +66,7 @@ const F = (n, cc) => ({ type: 'Feature', geometry: { type: 'Point', coordinates:
   await test('help lists free and Pro features', async () => {
     const p = await phone(); await p.open(); await p.page.click('#helpbtn');
     const t = await p.page.textContent('#helpbody');
-    for (const w of ['Free', 'Pro', 'Drive mode', 'Offline maps', 'My trips', 'Weather']) assert(t.includes(w), 'help is missing ' + w);
+    for (const w of ['Free', 'Pro', 'Drive mode', 'Offline maps', 'My trips', 'Weather', 'smart watch']) assert(t.includes(w), 'help is missing ' + w);
     assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
   });
   await test('search shows your own country first', async () => {
@@ -96,6 +98,20 @@ const F = (n, cc) => ({ type: 'Feature', geometry: { type: 'Point', coordinates:
     assert(!(await page.isVisible('#trip')), 'trip should be cleared on a fresh start');
     const h = await page.evaluate(() => HC.tripHistory()); assert(h.length === 1 && h[0].target.name === 'Paarl', 'history: ' + JSON.stringify(h).slice(0, 80));
     await p.ctx.close();
+  });
+  await test('trip on Android: watch card starts, screen-off route is added, and it stops at the end', async () => {
+    const p = await phone({ native: true }); await p.open();
+    await p.page.evaluate(() => HC.pointTo('Paarl', -33.73, 18.96)); await p.page.waitForTimeout(800);
+    const calls = () => p.page.evaluate(() => Capacitor.Plugins.DriveWatch.calls);
+    let c = await calls(); assert(c.some(x => x[0] === 'start' && x[1].name === 'Paarl' && x[1].watch === true), 'not started: ' + JSON.stringify(c));
+    const n0 = await p.page.evaluate(() => HC.tripRoute().pts.length);
+    await p.page.evaluate(() => { const t = Date.now(); Capacitor.Plugins.DriveWatch.pending = [[-33.78, 18.91, t + 1000], [-33.77, 18.92, t + 2000]]; document.dispatchEvent(new Event('visibilitychange')); });
+    await p.page.waitForTimeout(300);
+    assert(await p.page.evaluate(() => HC.tripRoute().pts.length) === n0 + 2, 'screen-off points not added');
+    await p.page.click('#setbtn'); assert(await p.page.isVisible('#watch-on'), 'no watch switch in Settings'); await p.page.click('#set-close');
+    await p.page.click('#trip-end'); await p.page.waitForTimeout(200);
+    c = await calls(); assert(c[c.length - 1][0] === 'stop', 'not stopped: ' + JSON.stringify(c.slice(-2)));
+    assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
   });
   await test('drive mode tiles fit and switch', async () => {
     const p = await phone(); await p.open(); await p.page.evaluate(() => HC.start()); await p.page.waitForTimeout(1200);

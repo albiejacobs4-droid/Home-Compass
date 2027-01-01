@@ -59,6 +59,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(OfflineMapsPlugin.class);
+        registerPlugin(DriveWatchPlugin.class);
         super.onCreate(savedInstanceState);
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         rotation = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -173,5 +174,12 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             magRaw[0], magRaw[1], magRaw[2], accuracy, expectedField));
         final String code = js.toString();
         runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(code, null));
+    }
+
+    @Override
+    public void onDestroy() {
+        // Exiting the app ends the trip, so the background recording and the watch card stop too
+        if (isFinishing()) DriveWatchPlugin.stopService(this);
+        super.onDestroy();
     }
 }
