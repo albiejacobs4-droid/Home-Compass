@@ -1,8 +1,9 @@
 name: Test
 
-# Runs the smoke tests on every branch and pull request. Changes go into main only when this passes.
+# Runs the smoke tests on every pull request (and on main). Changes go into main only when this passes.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
