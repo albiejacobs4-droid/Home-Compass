@@ -18,6 +18,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /** The web app's handle on DriveService: start or update it for a trip, stop it, and collect the route it recorded. */
 @CapacitorPlugin(name = "DriveWatch")
 public class DriveWatchPlugin extends Plugin {
+    private static String askedFor = "";
     private static double num(PluginCall call, String k, double def) {
         Object o = call.getData().opt(k); // Capacitor's getDouble ignores whole numbers
         return o instanceof Number ? ((Number) o).doubleValue() : def;
@@ -37,9 +38,16 @@ public class DriveWatchPlugin extends Plugin {
         DriveService.imperial = Boolean.TRUE.equals(call.getBoolean("imperial", false));
         DriveService.watch = Boolean.TRUE.equals(call.getBoolean("watch", true));
         if (!DriveService.watch) ((android.app.NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE)).cancel(DriveService.ID_WATCH);
-        // Android 13+: notifications need the user's OK. The trip still records without it.
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && getActivity() != null)
-            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4142);
+        // Without location allowed, Android would refuse the service (and crash the app), so don't start it
+        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            call.reject("Location not allowed"); return;
+        }
+        // Android 13+: notifications need the user's OK, asked once per trip. The trip still records without it.
+        if (Build.VERSION.SDK_INT >= 33 && !id.equals(askedFor) && getActivity() != null
+            && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askedFor = id;
+            getActivity().runOnUiThread(() -> ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4142));
+        }
         if (DriveService.arrived == 0) {
             try { ContextCompat.startForegroundService(getContext(), new Intent(getContext(), DriveService.class)); }
             catch (Exception e) { call.reject("Couldn't start: " + e.getMessage()); return; }

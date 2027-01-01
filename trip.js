@@ -41,7 +41,8 @@ const save = () => { syncWatch(); try { const j = JSON.stringify(trip); sessionS
 // in a notification that smart watches show too (DriveService.java). It runs only while a trip is recording.
 const DW = (() => { const c = window.Capacitor; return c && c.isNativePlatform && c.isNativePlatform() ? (c.Plugins && c.Plugins.DriveWatch) || null : null; })();
 const WKEY = 'homecompass.watch';
-let dwSig = '';
+let dwSig = null; // null: the first check always starts or stops the service (a restarted app stops a leftover one)
+let paused = false; // while the app is hidden the phone service records; the app adds its points back on return
 function syncWatch() {
   if (!DW) return;
   const on = trip && trip.active;
@@ -62,7 +63,10 @@ async function collect() {
     save(); if (!$('trip').hidden) draw();
   } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { collect(); syncWatch(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (DW && trip && trip.active) paused = true; return; }
+  collect().finally(() => { paused = false; syncWatch(); });
+});
 setInterval(syncWatch, 5000); // follows the units and the watch switch
 if ($('watchrow')) {
   $('watchrow').hidden = !DW;
@@ -159,7 +163,7 @@ function addPoint(p, acc) {
   return true;
 }
 HC.onFix.push((c, ts) => {
-  if (!trip || !trip.active) return;
+  if (!trip || !trip.active || paused) return;
   if (c.accuracy && c.accuracy > 50) return; // too rough to draw
   if (trip.base && !trip.base.ready) fillBase();
   refreshWeather(false);

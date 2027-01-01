@@ -37,7 +37,7 @@ import java.util.Locale;
  * of its own, next to the required "recording" notification.
  */
 public class DriveService extends Service implements LocationListener {
-    static final String CH_TRIP = "trip", CH_WATCH = "watch";
+    static final String CH_TRIP = "trip", CH_WATCH = "watch.silent";
     static final int ID_TRIP = 41, ID_WATCH = 42;
 
     // Set by DriveWatchPlugin
@@ -50,7 +50,8 @@ public class DriveService extends Service implements LocationListener {
 
     private LocationManager lm;
     private long lastNotify = 0, lastMoving = 0, lastWatch = 0;
-    private String lastArrow = "";
+    private int lastK = -1;
+    private String myTrip = null;
     private float course = -1f;
     private double[] lastPt = null;
 
@@ -61,6 +62,8 @@ public class DriveService extends Service implements LocationListener {
         trip.setDescription("Shows while Home Compass records your trip");
         nm.createNotificationChannel(trip);
         NotificationChannel w = new NotificationChannel(CH_WATCH, "Arrow on my watch", NotificationManager.IMPORTANCE_DEFAULT);
+        // No sound and no vibration, ever: the phone and the watch should never buzz for this card
+        w.setVibrationPattern(new long[]{0});
         w.setDescription("Arrow, distance and speed during a trip, for your smart watch");
         w.setSound(null, null);
         w.enableVibration(false);
@@ -82,6 +85,7 @@ public class DriveService extends Service implements LocationListener {
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000, 0, this, Looper.getMainLooper());
             } catch (Exception e) { running = false; stopSelf(); return START_NOT_STICKY; }
         }
+        if (!tripId.equals(myTrip)) { myTrip = tripId; lastPt = null; lastK = -1; lastWatch = 0; course = -1f; lastMoving = 0; }
         running = true;
         lastNotify = 0;
         return START_NOT_STICKY;
@@ -158,6 +162,11 @@ public class DriveService extends Service implements LocationListener {
 
         float rel = moving ? (bearing - course + 720f) % 360f : bearing;
         int k = Math.round(rel / 45f) % 8;
+        // Keep the arrow steady near a boundary: only turn it once the direction is clearly in the next sector
+        if (lastK >= 0 && k != lastK) {
+            float off = Math.abs(((rel - lastK * 45f) % 360f + 540f) % 360f - 180f);
+            if (off < 22.5f + 10f) k = lastK;
+        }
         String sp = imperial ? Math.round(speed * 2.23694) + " mph" : Math.round(speed * 3.6) + " km/h";
         String title = ARROWS[k] + " " + fmtDist(dist) + " · " + sp;
         String text = moving ? name + " is " + TURN[k] : "Stopped · " + name + " is to the " + POINTS[Math.round(bearing / 45f) % 8];
@@ -166,9 +175,10 @@ public class DriveService extends Service implements LocationListener {
         // Some watches (Garmin) buzz on every update, so the watch card changes only when the arrow turns
         // (at most every 10 seconds) or every 30 seconds for the distance and speed.
         long el = SystemClock.elapsedRealtime();
-        boolean due = (!ARROWS[k].equals(lastArrow) && el - lastWatch >= 10000) || el - lastWatch >= 30000;
+        boolean due = lastWatch == 0 || (k != lastK && el - lastWatch >= 10000) || el - lastWatch >= 30000;
         boolean post = watch && due;
-        if (post) { lastWatch = el; lastArrow = ARROWS[k]; }
+        if (post) lastWatch = el;
+        lastK = k;
         if (post) nm.notify(ID_WATCH, new NotificationCompat.Builder(this, CH_WATCH)
             .setSmallIcon(R.drawable.ic_stat_compass)
             .setLargeIcon(arrowBitmap(rel))
@@ -176,6 +186,7 @@ public class DriveService extends Service implements LocationListener {
             .setContentText(text)
             .setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setDefaults(0).setVibrate(new long[]{0}).setSound(null)
             .setContentIntent(openApp())
             .build());
     }
@@ -187,6 +198,7 @@ public class DriveService extends Service implements LocationListener {
             .setSmallIcon(R.drawable.ic_stat_compass)
             .setContentTitle("You have arrived")
             .setContentText("You're at " + name + ".")
+            .setOnlyAlertOnce(true).setSilent(true)
             .setAutoCancel(true)
             .setContentIntent(openApp())
             .build());
@@ -207,6 +219,8 @@ public class DriveService extends Service implements LocationListener {
         if (arrived == 0) ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(ID_WATCH);
         super.onDestroy();
     }
+    // Swiping the app away from Recents ends the trip too
+    @Override public void onTaskRemoved(Intent i) { tripId = ""; stopEverything(true); }
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onStatusChanged(String p, int s, Bundle b) {}
     @Override public void onProviderEnabled(String p) {}
