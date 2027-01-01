@@ -75,7 +75,8 @@ public class DriveWatchPlugin extends Plugin {
         synchronized (DriveService.points) {
             for (double[] p : DriveService.points) if (p[2] > since) {
                 JSArray a = new JSArray();
-                a.put(p[0]); a.put(p[1]); a.put((long) p[2]);
+                try { a.put(p[0]); a.put(p[1]); } catch (org.json.JSONException e) { continue; } // only for NaN, which GPS never gives
+                a.put((long) p[2]);
                 out.put(a);
             }
         }
