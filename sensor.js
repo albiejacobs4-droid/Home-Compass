@@ -78,42 +78,52 @@ function sphereFit(s) { // least squares: x²+y²+z² = 2ax + 2by + 2cz + d
   return { off: Math.hypot(a, b, c), R };
 }
 function startRun() {
+  if (run) { clearTimeout(run.timer); clearTimeout(run.check); }
   $('settings').hidden = true; $('magsheet').hidden = true; open = false;
   $('calrun').hidden = false;
-  run = { t0: Date.now(), bins: new Set(), samples: [], acc: HC.magAcc == null ? 0 : HC.magAcc, done: false, gotData: false };
+  // samples: readings at the current Android level only (Android moves its correction when the level changes)
+  run = { bins: new Set(), samples: [], acc: HC.magAcc == null ? 0 : HC.magAcc, done: false, gotData: false, checking: 0 };
   $('cal-res').hidden = true; $('cal-again').hidden = true; $('cal-done').hidden = true; $('cal-fill').style.width = '0';
   $('cal-step').textContent = 'Hold the phone away from metal, then slowly draw a figure of eight in the air, turning the phone over on all sides.';
   const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   $('cal-pct').textContent = native ? 'Starting…' : 'Calibration works in the Android app. A web browser cannot read the compass hardware.';
-  clearTimeout(run.timer); run.timer = setTimeout(() => finish(true), 60000);
+  run.timer = setTimeout(() => finish(true), 75000);
   run.check = setTimeout(() => { if (run && !run.gotData && !run.done && native) $('cal-pct').textContent = 'No readings from the compass sensor yet. This phone may not have one.'; }, 4000);
 }
+const lvl3 = a => Math.max(0, Math.min(3, a));
 function progress() {
   const cover = Math.min(1, run.bins.size / NEED);
-  return Math.round(100 * (0.7 * cover + 0.3 * Math.min(3, run.acc) / 3));
+  return Math.round(100 * (0.6 * cover + 0.3 * lvl3(run.acc) / 3 + 0.1 * Math.min(1, run.checking / 20)));
 }
 function runSample(s) {
   if (!run || run.done || $('calrun').hidden) return;
-  run.gotData = true;
-  run.acc = s.acc; run.expected = s.expected;
+  run.gotData = true; run.expected = s.expected;
+  if (s.acc !== run.acc) { run.acc = s.acc; run.samples = []; run.checking = 0; } // Android changed its correction: judge only the new readings
   run.samples.push([s.x, s.y, s.z]); if (run.samples.length > 2000) run.samples.shift();
   run.bins.add(dirBin(s.x, s.y, s.z));
+  const ready = run.bins.size >= NEED && s.acc >= 3;
+  if (ready) run.checking++; // a few more seconds of turning at 3 of 3, to check the result
   const pct = progress();
   $('cal-fill').style.width = pct + '%';
-  const left = NEED - run.bins.size;
-  $('cal-pct').textContent = pct + '% · Android\u2019s level ' + Math.max(0, Math.min(3, s.acc)) + ' of 3' + (left > 0 ? ' · keep turning the phone other ways' : s.acc < 3 ? ' · a few more slow turns' : '');
-  if (run.bins.size >= NEED && s.acc >= 3 && run.samples.length >= 40) finish(false);
+  $('cal-pct').textContent = pct + '% · Android\u2019s level ' + lvl3(s.acc) + ' of 3'
+    + (run.bins.size < NEED ? ' · keep turning the phone other ways' : s.acc < 3 ? ' · a few more slow turns' : ' · checking, keep turning');
+  if (ready && run.checking >= 20) finish(false);
 }
 function finish(timedOut) {
   if (!run || run.done) return;
   run.done = true; clearTimeout(run.timer); clearTimeout(run.check);
-  const fit = run.samples.length >= 30 && run.bins.size >= 8 ? sphereFit(run.samples) : null;
-  const exp = run.expected > 0 ? run.expected : null;
+  const S = run.samples, exp = run.expected > 0 ? run.expected : null;
+  const sBins = new Set(S.map(v => dirBin(...v))).size;
+  const fit = S.length >= 15 && sBins >= 8 ? sphereFit(S) : null;
+  const mags = S.map(v => Math.hypot(...v)).sort((a, b) => a - b), med = mags.length ? mags[mags.length >> 1] : 0;
+  const strengthOff = exp && S.length >= 5 && Math.abs(med - exp) / exp > 0.25;
+  const offCentre = fit && fit.off > 0.15 * fit.R;
   let cls, head, text;
-  const centred = fit && fit.off < 0.15 * fit.R, sized = fit && (!exp || Math.abs(fit.R - exp) / exp < 0.2);
   if (!run.gotData) { cls = 'bad'; head = 'No compass readings'; text = 'The compass sensor sent nothing. This phone may not have one, or it only works in the Android app.'; }
-  else if (run.acc >= 3 && centred && sized) { cls = 'good'; head = '✓ Calibrated'; text = 'Android reports 3 of 3 and the readings check out against Earth\u2019s field here. The compass is as accurate as this phone allows.'; }
-  else if (fit && (!centred || !sized)) { cls = 'bad'; head = 'Something magnetic nearby'; text = 'The readings are pulled off by a magnet or metal close to the phone (a magnetic cover, a car mount, speakers or a metal table). Move away from it, or take the phone out of its cover, and calibrate again.'; }
+  else if (strengthOff) { cls = 'bad'; head = 'Something magnetic nearby'; text = `The field the phone measures is ${Math.round(Math.abs(med - exp) / exp * 100)}% off Earth\u2019s field here, so metal or a magnet nearby is pulling the compass (a car, speakers, a metal table or steel in the building). Move away from it, outside if you can, and calibrate again.`; }
+  else if (run.acc >= 3 && fit && !offCentre) { cls = 'good'; head = '✓ Calibrated'; text = 'Android reports 3 of 3 and the readings check out against Earth\u2019s field here. The compass is as accurate as this phone allows.'; }
+  else if (run.acc >= 3 && !fit) { cls = 'good'; head = '✓ Calibrated (3 of 3)'; text = 'Android reports the compass fully calibrated. The phone wasn\u2019t turned enough for the app to double-check it, but the arrow will be accurate.'; }
+  else if (run.acc >= 3) { cls = 'ok'; head = 'Not quite settled'; text = 'Android says 3 of 3, but the readings are still shifting. Calibrate again, turning the phone slowly on every side.'; }
   else if (run.acc >= 2) { cls = 'ok'; head = 'Nearly calibrated (2 of 3)'; text = 'Good enough for the arrow, but a few degrees out. Calibrate again and turn the phone over on every side.'; }
   else { cls = 'bad'; head = timedOut ? 'Not finished' : 'Not calibrated'; text = 'The phone wasn\u2019t turned through enough directions. Calibrate again: slowly draw a big figure of eight, turning the phone face up, on its side and upside down.'; }
   $('cal-res').className = 'calres ' + cls; $('cal-res').innerHTML = `<b>${head}</b><span class="mute">${text}</span>`;
