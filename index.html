@@ -17,6 +17,7 @@
   <header>
     <h1>Home Compass <span class="offtag" id="offtag" hidden>Offline</span></h1>
     <div class="hbtns">
+      <button class="ghost icon" id="helpbtn" aria-label="Help"><b style="font-size:20px">?</b></button>
       <button class="ghost icon" id="setbtn" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
       <button id="go">Start</button>
     </div>
@@ -244,6 +245,13 @@
   </div>
 </div>
 
+<div id="helpsheet" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="head"><h2 id="help-title">Help</h2><button class="ghost small" id="help-close">Close</button></div>
+    <div id="helpbody" class="help"></div>
+  </div>
+</div>
+
 <!-- Offline map screen -->
 <div id="offmap" class="picker" hidden>
   <div id="om"></div>
@@ -312,6 +320,7 @@
 <script src="sensor.js"></script>
 <script src="trip.js"></script>
 <script src="weather.js"></script>
+<script src="help.js"></script>
 <script src="back.js"></script>
 </body>
 </html>

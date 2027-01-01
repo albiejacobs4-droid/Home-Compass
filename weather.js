@@ -162,7 +162,9 @@ let windHere = null, windAt = 0;
 HC.roseExtra = () => {
   if (!pro() || !windHere) return '';
   const d = windHere.wd;
-  return `<g transform="rotate(${d})"><g transform="translate(0,-160)"><path d="M0,22 L-9,0 L-3,0 L-3,-14 L3,-14 L3,0 L9,0 Z" style="fill:#4aa3df;stroke:var(--bg)" stroke-width="2"/></g></g>`;
+  // blue arrow on the rim pointing in the way the wind blows, with an upright "wind" label that turns with it
+  return `<g transform="rotate(${d})"><g transform="translate(0,-160)"><path d="M0,22 L-9,0 L-3,0 L-3,-14 L3,-14 L3,0 L9,0 Z" style="fill:#4aa3df;stroke:var(--bg)" stroke-width="2"/></g></g>`
+    + `<g transform="rotate(${d}) translate(0,-124)"><text class="cl" data-a="${d}" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="800" style="fill:#4aa3df;paint-order:stroke;stroke:var(--card);stroke-width:4px">💨 wind</text></g>`;
 };
 async function updateWind() {
   if (!pro() || !HC.me || Date.now() - windAt < 15 * 60000) return;
@@ -171,7 +173,7 @@ async function updateWind() {
     const f = await forecast(HC.me), n = nearest(f.ts, Date.now());
     const soon = f.ts.filter(t => t.t >= Date.now() - 30 * 60000 && t.t < Date.now() + 3 * 3600000).reduce((a, t) => a + (t.r1 || 0), 0);
     windHere = { wd: n.wd, ws: n.ws, T: n.T, rainSoon: soon, at: f.fetched }; HC.drawRose && HC.drawRose();
-    $('windline').textContent = `Wind ${wind(n.ws)} from the ${from(n.wd)} (blue arrow) · ${temp(n.T)}`;
+    $('windline').textContent = `💨 Wind ${wind(n.ws)} blowing from the ${from(n.wd)}: the blue arrow on the dial · ${temp(n.T)}`;
   } catch (e) { windAt = Date.now() - 10 * 60000; }
 }
 HC.onFix.push(() => updateWind());
