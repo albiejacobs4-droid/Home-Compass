@@ -217,8 +217,21 @@
   <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="mag-title">
     <div class="head"><h2 id="mag-title">Compass sensor</h2><button class="ghost small" id="mag-close">Close</button></div>
     <div class="magcal"><div class="magbars" id="magbars"><i></i><i></i><i></i></div><div><div class="pname" id="maglevel">Waiting for the sensor…</div><div class="pmeta" id="maghint"></div></div></div>
+    <button id="magcalbtn">🧭 Calibrate now</button>
     <dl class="magdl" id="magdl"></dl>
     <p class="mute" id="magnote"></p>
+  </div>
+</div>
+
+<div id="calrun" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="cal-title">
+    <div class="head"><h2 id="cal-title">Calibrating the compass</h2><button class="ghost small" id="cal-close">Close</button></div>
+    <div class="calfig" aria-hidden="true"><svg viewBox="0 0 200 110"><path class="calpath" d="M100 55 C 130 5, 185 5, 185 55 S 130 105, 100 55 S 15 5, 15 55 S 70 105, 100 55"/><g class="calphone"><rect x="-9" y="-15" width="18" height="30" rx="4"/><circle cx="0" cy="10" r="2"/></g></svg></div>
+    <p class="pname" id="cal-step">Hold the phone away from metal, then slowly draw a figure of eight in the air, turning the phone over on all sides.</p>
+    <div class="calbar"><i id="cal-fill"></i></div>
+    <p class="pmeta" id="cal-pct"></p>
+    <div class="calres" id="cal-res" hidden></div>
+    <div class="row end"><button class="ghost" id="cal-again" hidden>Calibrate again</button><button id="cal-done" hidden>Done</button></div>
   </div>
 </div>
 

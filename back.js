@@ -3,7 +3,7 @@
 {
 const $ = id => document.getElementById(id);
 // top-most first: [screen, its close button]
-const SCREENS = [['upsell', 'up-close'], ['helpsheet', 'help-close'], ['wxsheet', 'wx-close'], ['magsheet', 'mag-close'], ['tripview', 'tv-close'], ['picker', 'pick-cancel'], ['tripsheet', 'trips-close'],
+const SCREENS = [['upsell', 'up-close'], ['helpsheet', 'help-close'], ['wxsheet', 'wx-close'], ['calrun', 'cal-close'], ['magsheet', 'mag-close'], ['tripview', 'tv-close'], ['picker', 'pick-cancel'], ['tripsheet', 'trips-close'],
   ['offmap', 'om-exit'], ['sheet', 'sheet-close'], ['qs', 'qs-close'], ['offsheet', 'off-close'], ['settings', 'set-close'], ['drive', 'd-exit']];
 // screens opened from Settings go back to Settings
 let fromSettings = null;
