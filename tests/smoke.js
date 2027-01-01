@@ -66,7 +66,7 @@ const F = (n, cc) => ({ type: 'Feature', geometry: { type: 'Point', coordinates:
   await test('help lists free and Pro features', async () => {
     const p = await phone(); await p.open(); await p.page.click('#helpbtn');
     const t = await p.page.textContent('#helpbody');
-    for (const w of ['Free', 'Pro', 'Drive mode', 'Offline maps', 'My trips', 'Weather', 'smart watch']) assert(t.includes(w), 'help is missing ' + w);
+    for (const w of ['Free', 'Pro', 'Drive mode', 'Offline maps', 'My trips', 'Weather', 'smart watch', 'Calibrate']) assert(t.includes(w), 'help is missing ' + w);
     assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
   });
   await test('search shows your own country first', async () => {
@@ -113,12 +113,18 @@ const F = (n, cc) => ({ type: 'Feature', geometry: { type: 'Point', coordinates:
     c = await calls(); assert(c[c.length - 1][0] === 'stop', 'not stopped: ' + JSON.stringify(c.slice(-2)));
     assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
   });
-  await test('Calibrate button opens the calibration screen, and Back returns to the compass', async () => {
-    const p = await phone(); await p.open();
-    assert(await p.page.isVisible('#calbtn'), 'no Calibrate button'); await p.page.click('#calbtn');
-    assert(await p.page.isVisible('#magsheet'), 'calibration screen not opened');
+  await test('Calibrate runs a guided calibration, says if it worked, and Back returns to the compass', async () => {
+    const p = await phone({ native: true }); await p.open();
+    const feed = (cx, acc) => p.page.evaluate(([cx, acc]) => { // readings on a 48 µT sphere, turned through every direction
+      for (let i = 0; i < 200; i++) { const th = Math.acos(1 - 2 * ((i + .5) / 200)), ph = i * 2.39996;
+        const c = i < 100 ? 30 : cx; __nativeMag(c + 48 * Math.sin(th) * Math.cos(ph), 48 * Math.sin(th) * Math.sin(ph), 48 * Math.cos(th), i < 100 ? 1 : acc, 48); } }, [cx, acc]); // before Android settles the readings are off-centre
+    await p.page.click('#calbtn'); assert(await p.page.isVisible('#calrun'), 'calibration run not opened');
+    await feed(0, 3); let r = await p.page.textContent('#cal-res');
+    assert(/Calibrated/.test(r) && await p.page.isVisible('#cal-res'), 'expected calibrated, got: ' + r);
+    await p.page.click('#cal-again'); await p.page.evaluate(() => { for (let i = 0; i < 200; i++) { const th = Math.acos(1 - 2 * ((i + .5) / 200)), ph = i * 2.39996; __nativeMag(80 * Math.sin(th) * Math.cos(ph), 80 * Math.sin(th) * Math.sin(ph), 80 * Math.cos(th), 3, 48); } });
+    r = await p.page.textContent('#cal-res'); assert(/magnetic nearby/.test(r), 'expected magnet warning, got: ' + r);
     assert(await p.page.evaluate(() => __back()) === 'done', 'not closed');
-    assert(!(await p.page.isVisible('#magsheet')) && !(await p.page.isVisible('#settings')), 'should be back on the compass');
+    assert(!(await p.page.isVisible('#calrun')) && !(await p.page.isVisible('#settings')), 'should be back on the compass');
     assert(!p.errors.length, p.errors.join('; ')); await p.ctx.close();
   });
   await test('drive mode tiles fit and switch', async () => {

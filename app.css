@@ -200,3 +200,16 @@ h1{white-space:nowrap;font-size:clamp(19px,5.6vw,22px)}
 .help .mute{font-size:14px}
 .help .tag{margin-left:6px}
 #helpsheet .sheet-body{max-height:88vh;overflow-y:auto}
+
+/* Calibration run */
+.calfig{display:flex;justify-content:center;margin:4px 0 8px}
+.calfig svg{width:220px;height:120px}
+.calpath{fill:none;stroke:rgba(127,127,127,.35);stroke-width:3;stroke-dasharray:6 6}
+.calphone rect{fill:var(--accent,#ff6b4a)}.calphone circle{fill:#fff}
+.calphone{offset-path:path("M100 55 C 130 5, 185 5, 185 55 S 130 105, 100 55 S 15 5, 15 55 S 70 105, 100 55");offset-rotate:auto 90deg;animation:calmove 4s linear infinite}
+@keyframes calmove{from{offset-distance:0%}to{offset-distance:100%}}
+.calbar{height:12px;border-radius:6px;background:rgba(127,127,127,.25);overflow:hidden;margin:10px 0 4px}
+.calbar i{display:block;height:100%;width:0;background:#3fb27f;transition:width .3s}
+.calres{border-radius:14px;padding:12px 14px;margin:10px 0;background:var(--card,rgba(127,127,127,.1))}
+.calres b{display:block;font-size:1.1em;margin-bottom:4px}
+.calres.good b{color:#3fb27f}.calres.ok b{color:#e0a800}.calres.bad b{color:#e5533d}

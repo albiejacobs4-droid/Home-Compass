@@ -11,7 +11,8 @@ const FREE = [
   ['Altitude', 'The map pin and every saved place show their height above sea level. Under your position you also see your GPS altitude.'],
   ['Weather', 'The map pin shows the weather there: temperature, rain in the next hour and wind. Your saved places show an icon and the temperature. Weather data comes from MET Norway.'],
   ['With no signal', 'The compass, speed, GPS position and Mark this spot all work without signal. You can also type coordinates in the search, like -33.9, 18.4.'],
-  ['Calibrate and compass sensor check', 'Tap Calibrate under the compass (or Settings, then Check compass sensor). It shows how well the compass is calibrated (0 to 3), your phone\u2019s sensor details, and whether something magnetic nearby is upsetting it. If it says to calibrate, move the phone slowly in a figure of eight.'],
+  ['Calibrate', 'Tap Calibrate under the compass and slowly draw a figure of eight with the phone, turning it over on all sides. A bar shows your progress, and it stops by itself when the compass is calibrated. Then it checks the readings against Earth\u2019s field and tells you if it worked, or if metal or a magnet nearby (like a car or a metal table) is in the way. The phone has to move: no app can calibrate a compass without that.'],
+  ['Compass sensor check', 'Settings, then Check compass sensor. It shows how well the compass is calibrated (0 to 3), your phone\u2019s sensor details, and whether something magnetic nearby is upsetting it. If it says to calibrate, move the phone slowly in a figure of eight.'],
   ['Back button', 'Back closes the screen you\u2019re on. On the main screen, it asks before closing the app.']
 ];
 const PRO = [
