@@ -1,8 +1,11 @@
 name: Build Android app
 
+# Builds on every change to main (and publishes a build-N release), and on pull requests
+# (to check the Android app still compiles; the APK is attached to the run, not released).
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -64,10 +67,11 @@ jobs:
           path: out/*
 
       - name: Publish a download page (Releases)
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${{ github.run_number }}" out/* \
             --title "Home Compass 1.0.${{ github.run_number }}" \
-            --notes "home-compass-test.apk: install this on your phone to try it (test ads). home-compass.aab: upload this to Google Play. home-compass-play.apk: the Play version with real ads, do not install it on your own phone." \
+            --notes "home-compass-test.apk: install this on your phone to try it. home-compass.aab: upload this to Google Play. home-compass-play.apk: the signed Play version." \
             --latest
