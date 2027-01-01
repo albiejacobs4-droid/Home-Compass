@@ -3,11 +3,12 @@
 {
 const $ = id => document.getElementById(id);
 // top-most first: [screen, its close button]
-const SCREENS = [['upsell', 'up-close'], ['wxsheet', 'wx-close'], ['magsheet', 'mag-close'], ['picker', 'pick-cancel'],
+const SCREENS = [['upsell', 'up-close'], ['wxsheet', 'wx-close'], ['magsheet', 'mag-close'], ['tripview', 'tv-close'], ['picker', 'pick-cancel'], ['tripsheet', 'trips-close'],
   ['offmap', 'om-exit'], ['sheet', 'sheet-close'], ['qs', 'qs-close'], ['offsheet', 'off-close'], ['settings', 'set-close'], ['drive', 'd-exit']];
 // screens opened from Settings go back to Settings
 let fromSettings = null;
-['magbtn', 'offbtn'].forEach(id => $(id) && $(id).addEventListener('click', () => { fromSettings = id === 'magbtn' ? 'magsheet' : 'offsheet'; }));
+const SUB = { magbtn: 'magsheet', offbtn: 'offsheet', tripsbtn: 'tripsheet' };
+Object.keys(SUB).forEach(id => $(id) && $(id).addEventListener('click', () => { fromSettings = SUB[id]; }));
 window.__back = () => {
   const ae = document.activeElement;
   if (ae && ae.tagName === 'INPUT' && ae.value && /search/.test(ae.type)) { ae.value = ''; ae.dispatchEvent(new Event('input')); return 'done'; } // clear a search first

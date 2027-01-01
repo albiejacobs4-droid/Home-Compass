@@ -579,7 +579,7 @@ window.HC = {
   places: () => places,
   pointTo: (name, lat, lng) => { temp = { id: 'temp', name, lat, lng, addr: '' }; sel = 'temp'; renderList(); if (!started) start(); HC.onPointHere(temp); },
   saveSpot: (name, lat, lng) => { if (!HC.canAddPlace()) return false; const p = { id: Date.now().toString(36), name, lat, lng, addr: '' }; places.push(p); sel = p.id; save(); renderList(); return true; },
-  toast: (m) => toast(m),
+  toast: (m, u) => toast(m, u),
   canAddPlace: () => true, // replaced by pro.js
   openMap: () => {}, // replaced by pro.js
   drawRose: () => drawRose(), renderList: () => renderList(),

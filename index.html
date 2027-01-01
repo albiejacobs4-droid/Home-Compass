@@ -160,6 +160,8 @@
     </div>
     <label class="lbl">Driving mode <span class="tag" data-pro>Pro</span></label>
     <button class="ghost" id="drivebtn2">Open driving mode</button>
+    <label class="lbl">My trips <span class="tag" data-pro>Pro</span></label>
+    <button class="ghost" id="tripsbtn">See my past trips</button>
     <label class="lbl">Compass sensor</label>
     <p class="mute" style="margin-top:0">See your phone's compass hardware and how well it's calibrated.</p>
     <button class="ghost" id="magbtn">Check compass sensor</button>
@@ -222,6 +224,23 @@
     <h3 class="lbl">Coming days</h3>
     <ul class="wxdays" id="wx-days"></ul>
     <p class="mute" id="wx-age"></p>
+  </div>
+</div>
+
+<div id="tripsheet" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="trips-title">
+    <div class="head"><h2 id="trips-title">My trips</h2><button class="ghost small" id="trips-close">Close</button></div>
+    <p class="mute">Every trip is saved here when it ends or when you close the app. Trips stay on your phone only.</p>
+    <ul class="places offlist" id="tripslist"></ul>
+  </div>
+</div>
+<div id="tripview" class="picker" hidden>
+  <div id="tvmap"></div>
+  <div class="pick-top tv-top"><div class="tv-title"><b id="tv-title"></b><div class="mute" id="tv-date"></div></div></div>
+  <button class="stylebtn fabtext tv-style" type="button">Satellite</button>
+  <div class="pick-bottom">
+    <div class="tripstats" id="tv-stats"></div>
+    <div class="row"><button class="ghost danger" id="tv-del">Delete</button><button id="tv-close">Close</button></div>
   </div>
 </div>
 

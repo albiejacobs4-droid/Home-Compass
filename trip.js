@@ -1,13 +1,44 @@
 // Route travelled (Pro): records your GPS track from the moment you tap "Point here",
 // and shows it on a map (street or satellite) with the line to where you're going.
 // The trip lasts while the app is running (switching apps or a phone call is fine), and is cleared when you exit the app.
+// Every finished trip is saved in "My trips": when you end it, start another, or the app is exited or closed by Android.
 {
 const $ = id => document.getElementById(id), HC = window.HC;
 const KEY = 'homecompass.trip.v1', MAX_PTS = 20000;
 let trip = null;
-// sessionStorage lives as long as the app's screen: it is gone once the app is exited or closed
-try { localStorage.removeItem(KEY); trip = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
-const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(trip)); } catch (e) {} };
+// sessionStorage lives as long as the app's screen: it is gone once the app is exited or closed.
+// A copy in localStorage (OPEN) lets the next start save a trip that was cut off into My trips.
+const OPEN = 'homecompass.trip.open.v1', HIST = 'homecompass.trips.v1', SESS = 'homecompass.session';
+function climbOf(pts) { const alts = pts.map(p => p[3]).filter(a => a != null); let c = 0, ref = alts[0]; for (const a of alts) { if (a - ref > 3) { c += a - ref; ref = a; } else if (a < ref) ref = a; } return Math.round(c); }
+function history() { try { return JSON.parse(localStorage.getItem(HIST)) || []; } catch (e) { return []; } }
+function setHistory(h) {
+  for (;;) { try { localStorage.setItem(HIST, JSON.stringify(h)); return; } catch (e) { if (!h.length) return; h.pop(); } } // phone storage full: drop the oldest
+}
+function archive(t) {
+  if (!t || t.saved || !t.pts || t.pts.length < 2) return;
+  const km = length(t.pts);
+  if (km < 0.05) return; // didn't go anywhere
+  let pts = t.pts; const step = Math.ceil(pts.length / 1500); if (step > 1) pts = pts.filter((_, i) => i % step === 0 || i === t.pts.length - 1);
+  const end = t.arrived || t.pts[t.pts.length - 1][2] || Date.now();
+  const h = history();
+  h.unshift({ id: String(t.start), start: t.start, end, target: { name: t.target.name, lat: t.target.lat, lng: t.target.lng }, arrived: !!t.arrived,
+    km, climb: climbOf(t.pts), alt0: t.base && t.base.alt != null ? t.base.alt : null, pts: pts.map(p => [p[0], p[1]]) });
+  if (h.length > 100) h.length = 100;
+  setHistory(h);
+  t.saved = true;
+}
+try {
+  if (!sessionStorage.getItem(SESS)) { // a fresh start of the app: save what was left from last time, then start clean
+    const left = JSON.parse(localStorage.getItem(OPEN) || 'null');
+    if (left) archive(left);
+    localStorage.removeItem(OPEN); localStorage.removeItem(KEY);
+    sessionStorage.setItem(SESS, '1');
+  }
+  trip = JSON.parse(sessionStorage.getItem(KEY));
+} catch (e) {}
+const save = () => { try { const j = JSON.stringify(trip); sessionStorage.setItem(KEY, j); localStorage.setItem(OPEN, j); } catch (e) {} };
+HC.tripHistory = history;
+HC.deleteTrip = id => setHistory(history().filter(t => t.id !== id));
 const imp = () => HC.units === 'imperial';
 const routeColor = '#2f7cf6';
 
@@ -71,6 +102,7 @@ HC.onPressure && HC.onPressure.push(() => { if (trip && trip.base && !trip.base.
 
 function startTrip(t) {
   if (!HC.isPro || !HC.isPro()) return;
+  if (trip) archive(trip); // the previous trip goes into My trips
   trip = { target: { name: t.name, lat: t.lat, lng: t.lng }, start: Date.now(), pts: [], active: true, base: { t: Date.now() } };
   fillBase();
   // Calibrate at the start of the journey: the compass needs a figure-of-eight if it isn't at 3 of 3
@@ -91,7 +123,7 @@ HC.onFix.push((c, ts) => {
   if (last && HC.dist({ lat: last[0], lng: last[1] }, { lat: p[0], lng: p[1] }) * 1000 < Math.max(10, (c.accuracy || 0) / 2)) return;
   trip.pts.push(p);
   if (trip.pts.length > MAX_PTS) trip.pts = trip.pts.filter((_, i) => i % 2 === 0); // keep long trips light
-  if (HC.dist({ lat: p[0], lng: p[1] }, trip.target) * 1000 < 30) { trip.active = false; trip.arrived = Date.now(); HC.toast('You have arrived at ' + trip.target.name + '.'); }
+  if (HC.dist({ lat: p[0], lng: p[1] }, trip.target) * 1000 < 30) { trip.active = false; trip.arrived = Date.now(); archive(trip); HC.toast('You have arrived at ' + trip.target.name + '.'); }
   save();
   if (!$('trip').hidden) draw();
 });
@@ -162,8 +194,8 @@ function show(scroll) {
 }
 $('trip-end').addEventListener('click', () => {
   if (!trip) return;
-  if (trip.active) { trip.active = false; save(); HC.toast('Trip ended. The route stays here until you close it.'); $('trip-end').textContent = 'Close'; draw(); return; }
-  trip = null; sessionStorage.removeItem(KEY); $('trip').hidden = true; $('trip-end').textContent = 'End trip';
+  if (trip.active) { trip.active = false; archive(trip); save(); HC.toast('Trip ended and saved in My trips.'); $('trip-end').textContent = 'Close'; draw(); return; }
+  archive(trip); trip = null; sessionStorage.removeItem(KEY); localStorage.removeItem(OPEN); $('trip').hidden = true; $('trip-end').textContent = 'End trip';
 });
 $('trip-offline').addEventListener('click', () => HC.openOfflineMap && HC.openOfflineMap());
 if (trip && !trip.active) $('trip-end').textContent = 'Close';
@@ -171,4 +203,49 @@ HC.onTick.push(() => { if (trip && !$('trip').hidden && Date.now() - lastDraw > 
 addEventListener('online', draw); addEventListener('offline', draw);
 // Pro only: hide an old trip if Pro is gone
 setTimeout(() => { if (trip && HC.isPro && HC.isPro()) show(false); }, 500);
+
+// ---------- My trips (Pro)
+const when = ms => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + new Date(ms).toTimeString().slice(0, 5);
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function renderTrips() {
+  const h = history();
+  $('tripslist').innerHTML = h.length ? h.map(t => `<li><button class="pick" data-trip="${esc(t.id)}"><div class="pname">${esc(t.target.name)}</div><div class="pmeta">${esc(when(t.start))} · ${esc(HC.fmtD(t.km))} · ${esc(fmtTime(t.end - t.start))}</div></button><button class="ghost small" data-deltrip="${esc(t.id)}" aria-label="Delete trip">✕</button></li>`).join('')
+    : '<li class="mute">No trips yet. Tap a spot on the map and then Point here to start one.</li>';
+}
+$('tripsbtn').addEventListener('click', () => {
+  if (!HC.isPro || !HC.isPro()) return HC.upsell('My trips comes with Pro: every trip you make is saved, so you can see its route again on the map.');
+  renderTrips(); $('settings').hidden = true; $('tripsheet').hidden = false;
+});
+$('trips-close').addEventListener('click', () => $('tripsheet').hidden = true);
+$('tripsheet').addEventListener('click', e => { if (e.target === $('tripsheet')) $('tripsheet').hidden = true; });
+$('tripslist').addEventListener('click', e => {
+  const d = e.target.closest('[data-deltrip]'), o = e.target.closest('[data-trip]');
+  if (d) { const gone = history().find(t => t.id === d.dataset.deltrip); HC.deleteTrip(d.dataset.deltrip); renderTrips();
+    HC.toast('Trip deleted', () => { const h = history(); h.push(gone); h.sort((a, b) => b.start - a.start); setHistory(h); renderTrips(); }); return; }
+  if (o) viewTrip(o.dataset.trip);
+});
+let tv = null, tvLayer = null, tvId = null;
+function viewTrip(id) {
+  const t = history().find(x => x.id === id); if (!t) return;
+  tvId = id;
+  $('tv-title').textContent = 'Trip to ' + t.target.name;
+  $('tv-date').textContent = when(t.start) + (t.arrived ? ' · arrived' : '');
+  const ms = t.end - t.start, avg = ms > 60000 ? t.km / (ms / 3600000) : 0;
+  const sp = imp() ? Math.round(avg * 0.621371) + ' mph' : Math.round(avg) + ' km/h';
+  $('tv-stats').innerHTML = [[HC.fmtD(t.km), 'Distance'], [fmtTime(ms), 'Time'], [sp, 'Average'], [t.climb ? HC.fmtAlt(t.climb) : '–', 'Climbed']]
+    .map(([v, l]) => `<div><b>${esc(v)}</b><span>${l}</span></div>`).join('');
+  $('tripsheet').hidden = true; $('tripview').hidden = false;
+  if (!window.L) return;
+  if (!tv) { tv = L.map('tvmap', { zoomControl: false, attributionControl: true }); HC.styleMap(tv); }
+  if (tvLayer) tvLayer.remove();
+  tvLayer = L.layerGroup().addTo(tv);
+  const pts = t.pts;
+  L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.8 }).addTo(tvLayer);
+  const line = L.polyline(pts, { color: routeColor, weight: 5 }).addTo(tvLayer);
+  L.marker(pts[0], { icon: L.divIcon({ className: '', html: '<div class="start-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }), title: 'Start' }).addTo(tvLayer);
+  L.marker([t.target.lat, t.target.lng], { icon: L.divIcon({ className: '', html: '<div class="pl-dot"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), title: t.target.name }).addTo(tvLayer);
+  setTimeout(() => { tv.invalidateSize(); tv.fitBounds(line.getBounds().extend([t.target.lat, t.target.lng]), { padding: [60, 60], maxZoom: 16 }); }, 60);
+}
+$('tv-close').addEventListener('click', () => { $('tripview').hidden = true; renderTrips(); $('tripsheet').hidden = false; });
+$('tv-del').addEventListener('click', () => { if (tvId) HC.deleteTrip(tvId); $('tripview').hidden = true; renderTrips(); $('tripsheet').hidden = false; HC.toast('Trip deleted'); });
 }
